@@ -1,0 +1,13 @@
+{
+  "name": "metroflow-cloudflare",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node test.mjs",
+    "deploy": "node build.mjs && cf deploy --prebuilt --mode production"
+  },
+  "dependencies": {
+    "cf": "^0.15.0"
+  }
+}

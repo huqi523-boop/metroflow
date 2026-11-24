@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MetroFlow · 上海轨道交通客流平台</title>
+  <meta name="description" content="上海地铁客流分析、线网维护和数据版本管理">
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand">
+      <span class="brandmark"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 24V8l10 11L26 8v16M12 24l4-5 4 5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6" cy="8" r="2" fill="currentColor"/><circle cx="26" cy="8" r="2" fill="currentColor"/></svg></span>
+      <div><strong>MetroFlow</strong><small>上海地铁 · 数据平台</small></div>
+    </div>
+    <div class="nav-label">分析工作台</div>
+    <nav id="nav" aria-label="主导航">
+      <button data-tab="overview" class="active"><span data-icon="grid"></span>客流总览</button>
+      <button data-tab="stations"><span data-icon="bars"></span>车站排行</button>
+      <button data-tab="od"><span data-icon="route"></span>OD 分析</button>
+      <button data-tab="network"><span data-icon="map"></span>轨道线网</button>
+      <div class="nav-label">数据治理</div>
+      <button data-tab="versions"><span data-icon="layers"></span>版本与溯源</button>
+      <button data-tab="admin"><span data-icon="settings"></span>导入与维护</button>
+    </nav>
+    <div class="sidebar-bottom"><i></i><div>本地数据工作区<small>SQLite · Asia/Shanghai</small></div></div>
+  </aside>
+  <main>
+    <header class="topbar">
+      <div class="crumb">工作台 <span>/</span> <strong id="crumb">客流总览</strong></div>
+      <button id="account" class="button subtle" type="button"><span data-icon="user"></span><span id="account-label">访客</span></button>
+    </header>
+    <div class="workspace">
+      <section class="hero">
+        <div class="hero-lines" aria-hidden="true"><svg viewBox="0 0 440 180" preserveAspectRatio="xMaxYMid slice"><path d="M10 180 117 73h91l45-45h187M70 180l83-83h95l47-47h145M139 180l58-58h92l49-49h102M213 180l34-34h80l47-47h66M277 180h74l48-48h41"/><g><circle cx="117" cy="73" r="4"/><circle cx="208" cy="73" r="4"/><circle cx="295" cy="50" r="4"/><circle cx="197" cy="122" r="4"/><circle cx="289" cy="122" r="4"/><circle cx="374" cy="99" r="4"/><circle cx="399" cy="132" r="4"/></g></svg></div>
+        <div class="eyebrow"><i></i> SHANGHAI METRO DATA LAB</div>
+        <h1 id="page-title">上海轨道交通客流总览</h1>
+        <p id="page-description">查询全网进出站趋势、站点客流和工作日差异。</p>
+      </section>
+      <div id="notice" role="status"></div>
+      <form id="filters" class="panel filters" hidden>
+        <div class="field wide"><label for="version">数据版本</label><select id="version" name="version"></select></div>
+        <div class="field"><label for="start">开始日期</label><input id="start" name="start" type="date" required></div>
+        <div class="field"><label for="end">结束日期</label><input id="end" name="end" type="date" required></div>
+        <div class="field"><label for="type">日历类型</label><select id="type" name="type"><option value="all">全部日期</option><option value="work">工作日</option><option value="off">非工作日</option></select></div>
+        <button class="button primary query-button" type="submit"><span data-icon="search"></span>查询</button>
+        <details class="advanced"><summary>更多筛选</summary><div class="advanced-fields">
+          <div class="field"><label for="after">起始时刻</label><input id="after" name="after" type="time" step="600" value="00:00" required></div>
+          <div class="field"><label for="before">截止时刻（不含）</label><input id="before" name="before" placeholder="24:00" pattern="([01][0-9]|2[0-3]):[0-5]0|24:00" value="24:00" required></div>
+          <div class="field wide"><label for="station">车站</label><select id="station" name="station"></select></div>
+          <label class="check"><input type="checkbox" name="exclude" value="1"> 排除论文标记的 6 个缺数日</label>
+        </div></details>
+      </form>
+      <section id="content" aria-live="polite"><div class="panel empty">正在读取本地数据库…</div></section>
+      <footer><span>METROFLOW / SHANGHAI</span><span>数据来源 <a href="https://github.com/Ariza-Sun/MetroFlow" target="_blank" rel="noopener">MetroFlow</a> · <a href="https://doi.org/10.6084/m9.figshare.33436675" target="_blank" rel="noopener">Figshare 修正版</a></span></footer>
+    </div>
+  </main>
+</body>
+</html>

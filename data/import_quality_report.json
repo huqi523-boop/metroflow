@@ -1,0 +1,133 @@
+{
+  "source": "https://doi.org/10.6084/m9.figshare.33436675",
+  "download_url": "https://ndownloader.figshare.com/files/68207551",
+  "checked_on": "2026-11-21",
+  "version": 3,
+  "verification": {
+    "station_csv_zip_crc32": "7f82d0c5",
+    "station_csv_zip_crc_verified": true,
+    "full_zip_download_completed": false,
+    "od_subset_derivation": "Rows for 2017-05-15 through 2017-05-17 from the official corrected OD CSV stream. Data was available beyond 2017-05-17 before interruption. Full OD member CRC could not be checked.",
+    "database_integrity": "ok",
+    "foreign_key_issues": 0,
+    "web_zip_upload_test": "passed",
+    "duplicate_retry_date_scope_test": "passed",
+    "version_query_test": "passed"
+  },
+  "batches": [
+    {
+      "id": 3,
+      "kind": "station",
+      "filename": "metroData_InOutFlow.csv",
+      "source": "https://doi.org/10.6084/m9.figshare.33436675",
+      "sha256": "e4ebf0cd4ac0a1e3716916df52efc6764946279f58c14e8d0b115383a614e534",
+      "demo": 0,
+      "status": "ready",
+      "rows": 30804,
+      "errors": 0,
+      "issues": [],
+      "created": "2026-11-21 11:00:39",
+      "requested_start": "2017-05-15",
+      "requested_end": "2017-05-15",
+      "audit": {
+        "batch": 3,
+        "source_rows": 30804,
+        "stored_rows": 30804,
+        "source_total": 14246498,
+        "stored_total": 14246498
+      },
+      "start": "2017-05-15",
+      "end": "2017-05-15",
+      "days": 1
+    },
+    {
+      "id": 4,
+      "kind": "station",
+      "filename": "metroData_InOutFlow.csv",
+      "source": "https://doi.org/10.6084/m9.figshare.33436675",
+      "sha256": "e4ebf0cd4ac0a1e3716916df52efc6764946279f58c14e8d0b115383a614e534",
+      "demo": 0,
+      "status": "ready",
+      "rows": 431256,
+      "errors": 0,
+      "issues": [],
+      "created": "2026-11-21 11:01:19",
+      "requested_start": "2017-05-15",
+      "requested_end": "2017-05-28",
+      "audit": {
+        "batch": 4,
+        "source_rows": 431256,
+        "stored_rows": 431256,
+        "source_total": 187796524,
+        "stored_total": 187796524
+      },
+      "start": "2017-05-15",
+      "end": "2017-05-28",
+      "days": 14
+    },
+    {
+      "id": 5,
+      "kind": "station",
+      "filename": "metroData_InOutFlow.csv",
+      "source": "https://doi.org/10.6084/m9.figshare.33436675",
+      "sha256": "e4ebf0cd4ac0a1e3716916df52efc6764946279f58c14e8d0b115383a614e534",
+      "demo": 0,
+      "status": "ready",
+      "rows": 3788892,
+      "errors": 0,
+      "issues": [],
+      "created": "2026-11-21 11:02:23",
+      "requested_start": "",
+      "requested_end": "",
+      "audit": {
+        "batch": 5,
+        "source_rows": 3788892,
+        "stored_rows": 3788892,
+        "source_total": 1457737218,
+        "stored_total": 1457737218
+      },
+      "start": "2017-05-01",
+      "end": "2017-08-31",
+      "days": 123
+    },
+    {
+      "id": 6,
+      "kind": "od",
+      "filename": "metroData_ODFlow_20170515_20170517.csv",
+      "source": "https://doi.org/10.6084/m9.figshare.33436675",
+      "sha256": "1aa7bdccfd3c1299d79379c949ecd6c07b48caca7675cf51524b99929f07a09f",
+      "demo": 0,
+      "status": "ready",
+      "rows": 7490882,
+      "errors": 0,
+      "issues": [],
+      "created": "2026-11-21 11:05:30",
+      "requested_start": "2017-05-15",
+      "requested_end": "2017-05-17",
+      "audit": {
+        "batch": 6,
+        "source_rows": 7490882,
+        "stored_rows": 7490882,
+        "source_total": 21052714,
+        "stored_total": 21052714
+      },
+      "start": "2017-05-15",
+      "end": "2017-05-17",
+      "days": 3
+    }
+  ],
+  "coverage": {
+    "id": 3,
+    "label": "MetroFlow 修正版 · 真实客流（进出站5—8月／OD 5.15—5.17）",
+    "demo": 0,
+    "created": "2026-11-21 11:07:47",
+    "start": "2017-05-01",
+    "end": "2017-08-31",
+    "station_start": "2017-05-01",
+    "station_end": "2017-08-31",
+    "od_start": "2017-05-15",
+    "od_end": "2017-05-17",
+    "days": 123
+  },
+  "query_seconds": 28.627
+}

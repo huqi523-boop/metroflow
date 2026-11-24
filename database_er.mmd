@@ -1,0 +1,131 @@
+erDiagram
+    direction LR
+    station ||--o{ edge : "a"
+    station ||--o{ edge : "b"
+    station ||--o{ alias : "station_id"
+    batch ||--o{ batch_day : "batch"
+    calendar ||--o{ batch_day : "day"
+    batch ||--o| import_scope : "batch"
+    batch ||--o| import_audit : "batch"
+    batch_day ||--o{ station_flow : "batch, day"
+    station ||--o{ station_flow : "station_id"
+    batch_day ||--o{ od_flow : "batch, day"
+    station ||--o{ od_flow : "origin"
+    station ||--o{ od_flow : "destination"
+    batch_day ||--o{ od_daily : "batch, day"
+    station ||--o{ od_daily : "origin"
+    station ||--o{ od_daily : "destination"
+    release ||--o{ release_day : "release_id"
+    batch_day ||--o{ release_day : "batch, day"
+    %% 车站
+    station {
+        int id PK
+        string name
+        float lon
+        float lat
+    }
+    %% 无向邻接连接
+    edge {
+        int a PK,FK
+        int b PK,FK
+    }
+    %% 来源站点编码映射
+    alias {
+        string code PK
+        int station_id FK
+    }
+    %% 工作日日历
+    calendar {
+        string day PK
+        int workday
+    }
+    %% 源文件与导入批次
+    batch {
+        int id PK
+        string kind
+        string filename
+        string source
+        string sha256
+        int demo
+        string status
+        int rows
+        int errors
+        string issues
+        string created
+    }
+    %% 批次日期分区
+    batch_day {
+        int batch PK,FK
+        string day PK,FK
+        int rows
+    }
+    %% 请求导入日期范围
+    import_scope {
+        int batch PK,FK
+        string start
+        string end
+    }
+    %% 源文件与入库对账
+    import_audit {
+        int batch PK,FK
+        int source_rows
+        int stored_rows
+        int source_total
+        int stored_total
+    }
+    %% 10分钟进出站客流
+    station_flow {
+        int batch PK,FK
+        string day PK,FK
+        int minute PK
+        int station_id PK,FK
+        int entries
+        int exits
+    }
+    %% 10分钟有向OD客流
+    od_flow {
+        int batch PK,FK
+        string day PK,FK
+        int minute PK
+        int origin PK,FK
+        int destination PK,FK
+        int trips
+    }
+    %% 日粒度OD聚合
+    od_daily {
+        int batch PK,FK
+        string day PK,FK
+        int origin PK,FK
+        int destination PK,FK
+        int trips
+    }
+    %% 已发布版本
+    release {
+        int id PK
+        string label UK
+        int demo
+        string created
+    }
+    %% 版本日期分区映射
+    release_day {
+        int release_id PK,FK
+        string kind PK
+        string day PK,FK
+        int batch FK
+    }
+    %% 管理员配置
+    settings {
+        string key PK
+        string value
+    }
+    %% 登录会话
+    session {
+        string token PK
+        int expires
+    }
+    %% 线网维护记录
+    network_log {
+        int id PK
+        string detail
+        string created
+    }

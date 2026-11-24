@@ -1,0 +1,10 @@
+build/
+node_modules/
+.env*
+.cloudflare/
+cloudflared.exe
+cloudflared.*.exe
+*.tgz
+release-metadata.json
+runtime.json
+logs/
