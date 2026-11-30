@@ -24,12 +24,21 @@ PAPER = "https://doi.org/10.1038/s41597-025-05416-8"
 LOW_COVERAGE = {"2017-05-04", "2017-05-08", "2017-05-09", "2017-06-16", "2017-06-27", "2017-06-28"}
 
 
+@contextmanager
 def connect():
     db = sqlite3.connect(STATE / "metroflow.sqlite3", timeout=30)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys=ON")
     db.execute("PRAGMA cache_size=-65536")
-    return db
+    try:
+        yield db
+    except Exception:
+        db.rollback()
+        raise
+    else:
+        db.commit()
+    finally:
+        db.close()
 
 
 def rows(db, sql, args=()):
@@ -42,19 +51,122 @@ def initialize():
         db.execute("PRAGMA journal_mode=WAL")
         db.executescript((ROOT / "schema.sql").read_text(encoding="utf-8"))
         db.execute("BEGIN IMMEDIATE")
-        if db.execute("SELECT 1 FROM station LIMIT 1").fetchone():
-            return
-        with (ROOT / "data/stationInfo.csv").open(encoding="utf-8-sig", newline="") as f:
-            stations = list(csv.DictReader(f))
-        db.executemany("INSERT INTO station VALUES(?,?,?,?)",
-                       [(int(r["stationID"]), r["name"], float(r["lon"]), float(r["lat"])) for r in stations])
-        ids = {int(r["stationID"]) for r in stations}
-        edges = {tuple(sorted((int(r["stationID"]), int(n)))) for r in stations
-                 for n in ast.literal_eval(r["neighbour"]) if int(n) != int(r["stationID"]) and int(n) in ids}
-        db.executemany("INSERT INTO edge VALUES(?,?)", sorted(edges))
-        with (ROOT / "data/workday_calendar.csv").open(encoding="utf-8-sig", newline="") as f:
-            db.executemany("INSERT INTO calendar VALUES(?,?)",
-                           [(date.fromisoformat(r["date"]).isoformat(), int(r["isWorday"])) for r in csv.DictReader(f)])
+        if not db.execute("SELECT 1 FROM station LIMIT 1").fetchone():
+            with (ROOT / "data/stationInfo.csv").open(encoding="utf-8-sig", newline="") as f:
+                stations = list(csv.DictReader(f))
+            db.executemany("INSERT INTO station VALUES(?,?,?,?)",
+                           [(int(r["stationID"]), r["name"], float(r["lon"]), float(r["lat"])) for r in stations])
+            ids = {int(r["stationID"]) for r in stations}
+            edges = {tuple(sorted((int(r["stationID"]), int(n)))) for r in stations
+                     for n in ast.literal_eval(r["neighbour"]) if int(n) != int(r["stationID"]) and int(n) in ids}
+            db.executemany("INSERT INTO edge VALUES(?,?)", sorted(edges))
+            with (ROOT / "data/workday_calendar.csv").open(encoding="utf-8-sig", newline="") as f:
+                db.executemany("INSERT INTO calendar VALUES(?,?)",
+                               [(date.fromisoformat(r["date"]).isoformat(), int(r["isWorday"]))
+                                for r in csv.DictReader(f)])
+        seed_lines(db)
+        migrate_users(db)
+        migrate_derived_summaries(db)
+
+
+LINE_META = {
+    1: ("1号线", "#e4002b"), 2: ("2号线", "#97d700"), 3: ("3号线", "#ffd100"),
+    4: ("4号线", "#5f259f"), 5: ("5号线", "#a05eb5"), 6: ("6号线", "#d22630"),
+    7: ("7号线", "#ff6900"), 8: ("8号线", "#009fdf"), 9: ("9号线", "#71c5e8"),
+    10: ("10号线", "#c1a7e2"), 11: ("11号线", "#76232f"), 12: ("12号线", "#007b5f"),
+    13: ("13号线", "#ef95cf"), 16: ("16号线", "#98d600"),
+}
+
+
+def seed_lines(db):
+    for line_id, (name, color) in LINE_META.items():
+        db.execute("INSERT OR IGNORE INTO metro_line VALUES(?,?,?)", (line_id, name, color))
+    with (ROOT / "data/station_lines_2017.csv").open(encoding="utf-8-sig", newline="") as handle:
+        db.executemany(
+            "INSERT OR IGNORE INTO station_line VALUES(?,?,?)",
+            [(int(row["station_id"]), int(row["line_id"]), int(row["station_order"]))
+             for row in csv.DictReader(handle)],
+        )
+
+
+def migrate_users(db):
+    session_columns = {row["name"] for row in db.execute("PRAGMA table_info(session)")}
+    if "user_id" not in session_columns:
+        db.execute("ALTER TABLE session ADD COLUMN user_id INTEGER REFERENCES app_user(id)")
+    legacy = db.execute("SELECT value FROM settings WHERE key='admin'").fetchone()
+    if legacy and not db.execute("SELECT 1 FROM app_user WHERE username='admin'").fetchone():
+        db.execute(
+            "INSERT INTO app_user(username,password,role,active) VALUES('admin',?, 'admin',1)",
+            (legacy["value"],),
+        )
+    db.execute("DELETE FROM session WHERE user_id IS NULL")
+
+
+def migrate_derived_summaries(db):
+    if not db.execute("SELECT 1 FROM settings WHERE key='derived_summaries_v1'").fetchone():
+        station_batches = db.execute(
+            "SELECT id FROM batch WHERE kind='station' AND status='ready' ORDER BY id"
+        ).fetchall()
+        for batch in station_batches:
+            db.execute(
+                """INSERT INTO station_daily
+                   SELECT batch,day,station_id,SUM(entries),SUM(exits)
+                   FROM station_flow WHERE batch=? GROUP BY day,station_id""",
+                (batch["id"],),
+            )
+        releases = db.execute(
+            """SELECT r.id FROM release r
+               WHERE EXISTS (SELECT 1 FROM release_day d WHERE d.release_id=r.id AND d.kind='od')
+               ORDER BY r.id"""
+        ).fetchall()
+        for release in releases:
+            db.execute(
+                """INSERT INTO release_od_pair
+                   SELECT r.release_id,f.origin,f.destination,SUM(f.trips)
+                   FROM release_day r JOIN od_daily f ON f.batch=r.batch AND f.day=r.day
+                   WHERE r.release_id=? AND r.kind='od'
+                   GROUP BY f.origin,f.destination HAVING SUM(f.trips)>0""",
+                (release["id"],),
+            )
+        db.execute("INSERT OR REPLACE INTO settings VALUES('derived_summaries_v1','ready')")
+
+    if not db.execute("SELECT 1 FROM settings WHERE key='peak_daily_v1'").fetchone():
+        od_batches = db.execute(
+            "SELECT id FROM batch WHERE kind='od' AND status='ready' ORDER BY id"
+        ).fetchall()
+        for batch in od_batches:
+            db.execute(
+                """INSERT INTO peak_daily
+                   SELECT batch,day,
+                          CASE WHEN minute>=420 AND minute<540 THEN 'morning' ELSE 'evening' END,
+                          origin,destination,SUM(trips)
+                   FROM od_flow WHERE batch=?
+                     AND ((minute>=420 AND minute<540) OR (minute>=1020 AND minute<1140))
+                   GROUP BY day,3,4,5 HAVING SUM(trips)>0""",
+                (batch["id"],),
+            )
+        db.execute("INSERT OR REPLACE INTO settings VALUES('peak_daily_v1','ready')")
+
+    if not db.execute("SELECT 1 FROM settings WHERE key='peak_summaries_v1'").fetchone():
+        releases = db.execute(
+            """SELECT r.id FROM release r
+               WHERE EXISTS (SELECT 1 FROM release_day d WHERE d.release_id=r.id AND d.kind='od')
+               ORDER BY r.id"""
+        ).fetchall()
+        for release in releases:
+            add_peak_summary(db, release["id"])
+        db.execute("INSERT OR REPLACE INTO settings VALUES('peak_summaries_v1','ready')")
+
+
+def add_peak_summary(db, release):
+    db.execute(
+        """INSERT INTO release_peak_flow
+           SELECT ?,f.period,f.origin,f.destination,SUM(f.trips)
+           FROM release_day r JOIN peak_daily f ON f.batch=r.batch AND f.day=r.day
+           WHERE r.release_id=? AND r.kind='od'
+           GROUP BY 2,3,4 HAVING SUM(f.trips)>0""",
+        (release, release),
+    )
 
 
 @lru_cache(maxsize=1024)
@@ -261,10 +373,24 @@ def inspect_import(path, filename, kind, source, demo=False, start=None, end=Non
                 raise ValueError("源文件与入库数据对账失败")
             db.execute("INSERT INTO import_audit VALUES(?,?,?,?,?)",
                        (batch, sum(counts.values()), actual[0], source_total, actual[1]))
-            if kind == "od":
+            if kind == "station":
+                db.execute("""INSERT INTO station_daily
+                              SELECT batch,day,station_id,SUM(entries),SUM(exits)
+                              FROM station_flow WHERE batch=? GROUP BY day,station_id""", (batch,))
+            else:
                 for day in sorted(counts):
                     db.execute("""INSERT INTO od_daily SELECT batch,day,origin,destination,SUM(trips)
                                   FROM od_flow WHERE batch=? AND day=? GROUP BY origin,destination""", (batch, day))
+                db.execute(
+                    """INSERT INTO peak_daily
+                       SELECT batch,day,
+                              CASE WHEN minute>=420 AND minute<540 THEN 'morning' ELSE 'evening' END,
+                              origin,destination,SUM(trips)
+                       FROM od_flow WHERE batch=?
+                         AND ((minute>=420 AND minute<540) OR (minute>=1020 AND minute<1140))
+                       GROUP BY day,3,4,5 HAVING SUM(trips)>0""",
+                    (batch,),
+                )
         db.execute("RELEASE facts")
         db.execute("UPDATE batch SET status=?,rows=?,errors=?,issues=? WHERE id=?",
                    ("rejected" if issue_count else "ready", 0 if issue_count else sum(counts.values()),
@@ -309,4 +435,10 @@ def publish(label, batch_ids):
             db.executemany("""INSERT INTO release_day VALUES(?,?,?,?)
                               ON CONFLICT(release_id,kind,day) DO UPDATE SET batch=excluded.batch""",
                            [(release, kind, day, batch["id"]) for kind, day in partitions])
+        db.execute("""INSERT INTO release_od_pair
+                      SELECT r.release_id,f.origin,f.destination,SUM(f.trips)
+                      FROM release_day r JOIN od_daily f ON f.batch=r.batch AND f.day=r.day
+                      WHERE r.release_id=? AND r.kind='od'
+                      GROUP BY f.origin,f.destination HAVING SUM(f.trips)>0""", (release,))
+        add_peak_summary(db, release)
         return release

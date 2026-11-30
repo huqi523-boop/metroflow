@@ -45,9 +45,15 @@
         <div class="field"><label for="end">结束日期</label><input id="end" name="end" type="date" required></div>
         <div class="field"><label for="type">日历类型</label><select id="type" name="type"><option value="all">全部日期</option><option value="work">工作日</option><option value="off">非工作日</option></select></div>
         <button class="button primary query-button" type="submit"><span data-icon="search"></span>查询</button>
-        <details class="advanced"><summary>更多筛选</summary><div class="advanced-fields">
+        <div class="time-window" role="group" aria-label="时段筛选">
           <div class="field"><label for="after">起始时刻</label><input id="after" name="after" type="time" step="600" value="00:00" required></div>
           <div class="field"><label for="before">截止时刻（不含）</label><input id="before" name="before" placeholder="24:00" pattern="([01][0-9]|2[0-3]):[0-5]0|24:00" value="24:00" required></div>
+        </div>
+        <details class="advanced"><summary>更多筛选</summary><div class="advanced-fields">
+          <div class="field"><label for="morning_after">早高峰开始</label><input id="morning_after" name="morning_after" type="time" step="600" value="07:00"></div>
+          <div class="field"><label for="morning_before">早高峰截止</label><input id="morning_before" name="morning_before" type="time" step="600" value="09:00"></div>
+          <div class="field"><label for="evening_after">晚高峰开始</label><input id="evening_after" name="evening_after" type="time" step="600" value="17:00"></div>
+          <div class="field"><label for="evening_before">晚高峰截止</label><input id="evening_before" name="evening_before" type="time" step="600" value="19:00"></div>
           <div class="field wide"><label for="station">车站</label><select id="station" name="station"></select></div>
           <label class="check"><input type="checkbox" name="exclude" value="1"> 排除论文标记的 6 个缺数日</label>
         </div></details>

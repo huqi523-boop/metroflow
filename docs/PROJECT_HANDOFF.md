@@ -1,6 +1,17 @@
 # MetroFlow 项目交接
 
-状态核对日期为 2026-11-23。工作目录为 `D:\DSC5003`，应用目录为 `D:\DSC5003\metroflow`。用户希望在这个项目下开多个新对话接着开发，本文件提供接续所需的状态和入口。
+状态核对日期为 2026-11-23。当前工作区为 `D:\projects\5003`，应用目录为 `D:\projects\5003\metroflow`，正式运行数据位于 `D:\projects\5003\runtime\formal`。本文件提供接续所需的状态和入口。
+
+### 2026-11-28 数据与高峰分析进展
+
+- 修正版完整 OD 已从 `metroData_ODFlow_10.csv` 导入独立正式库，覆盖 2017-05-01 至 08-31，共 267,318,222 行，总客流 713,808,506。
+- 正式库当前位于 `D:\projects\5003\runtime\formal\metroflow.sqlite3`，包含 23 张表；数据库完整性、外键和导入对账均通过。
+- 新增 `station_daily`、`release_od_pair`、`peak_daily` 和 `release_peak_flow` 派生汇总表。完整 123 天综合查询从约 17.8 秒降至约 2.3 至 2.8 秒。
+- 新增 `/api/peak` 和 OD 页面的早晚高峰双向分析，默认早高峰 07:00 至 09:00、晚高峰 17:00 至 19:00，支持自定义时段、工作日和车站筛选。
+- 新增 `/api/heatmap` 和 Canvas OD 热力图，支持早晚高峰切换、悬停查看和点击车站高亮。
+- 新增 2017 年历史线路目录、线路筛选、站点所属线路和 `/api/route` 最少换乘路径。
+- 新增多用户角色：管理员、数据操作员、发布审核员，以及用户创建、停用和重置密码接口。
+- 自动化测试 14 项全部通过；详细结果见 `FORMAL_DATA_REGRESSION.md`、`PERFORMANCE.md`、`PEAK_ANALYSIS.md`、`HEATMAP.md` 和 `LINE_TRANSFER.md`。
 
 ### 2026-11-24 状态复核
 
@@ -26,7 +37,7 @@ Oracle 方向的目标架构为 Cloudflare 网页入口、云服务器 Python �
 | `app.py` | Python 标准库 HTTP 服务、查询 SQL、管理员登录、线网维护及 CLI |
 | `database.py` | SQLite 连接、官方元数据初始化、CSV/ZIP 解析、日期截取、质量检查、对账与发布事务 |
 | `schema.sql` | 16 张表的定义，含主外键、联合主键、CHECK 和唯一约束 |
-| `database_er.mmd` | 当前表结构的 Mermaid ER 图，后续改表时更新 |
+| `docs/database_er.mmd` | 当前表结构的 Mermaid ER 图，后续改表时更新 |
 | `static/index.html` | 页面框架和筛选表单 |
 | `static/app.js` | 六个页面、图表、地图、上传和版本管理 |
 | `static/style.css` | 紫色主题、响应式布局 |
@@ -112,7 +123,7 @@ Python 版本要求为 3.11 及以上。已使用的本机解释器为 `D:\Anaco
 
 当前权限为访客与单一管理员。密码使用哈希保存，管理员可通过 `init-admin` 交互命令设置。用户此前已设置过密码，本文件保留设置方式，凭据由用户管理。终端输入密码时字符隐藏。
 
-待完成的课程范围包括线路筛选与换乘、早晚高峰双向 OD 分析、热力图、历史线网、保存与重跑分析任务、多用户角色、版本停用、正式数据字典及接口文档、迁移脚本、系统测试和性能报告、总结与答辩材料。
+待完成的课程范围包括历史线网有效期、保存与重跑分析任务、版本停用、迁移脚本、总结与答辩材料。早晚高峰双向 OD、热力图、线路筛选、换乘路径和多用户角色已完成。
 
 第三方研究仓库有 `station_lines_2017.csv`，但抽查发现港城路被标为 6 和 10 号线，10 号线关系属于 2020 年。历史线路数据需要逐项核对时间和站点 ID。
 
@@ -121,7 +132,7 @@ Python 版本要求为 3.11 及以上。已使用的本机解释器为 `D:\Anaco
 在 PowerShell 中运行。
 
 ```powershell
-cd D:\DSC5003\metroflow
+cd D:\projects\5003\metroflow
 python app.py serve
 # 首次设置或重置管理员密码
 python app.py init-admin
@@ -132,7 +143,7 @@ python app.py import od "实际文件.csv" --start 2017-05-15 --end 2017-05-17
 python app.py publish "版本名称" 批次ID
 ```
 
-本机入口为 `http://127.0.0.1:8765/`。PyCharm 使用脚本 `app.py`、参数 `serve`、工作目录 `D:\DSC5003\metroflow`。使用环境变量 `METROFLOW_STATE` 可选择其他数据库目录，测试导入可使用独立临时目录。
+本机入口为 `http://127.0.0.1:8765/`。PyCharm 使用脚本 `app.py`、参数 `serve`、工作目录 `D:\projects\5003\metroflow`。正式运行设置 `METROFLOW_STATE=D:\projects\5003\runtime\formal`。
 
 已有核验覆盖官方数据行数和客流对账、原始字段、ZIP 导入、日期截取、重复导入、异常回滚、权限、版本隔离、站点和 OD 查询，以及六个前端页面的渲染逻辑。大部分测试通过临时脚本执行，仓库内持续保留的自动测试是 Cloudflare 代理测试。
 
@@ -166,8 +177,8 @@ Cloudflare Workers 服务名为 `metroflow-shanghai`。页面作为静态资源�
 启动分享与停止分享分别运行以下命令。
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File D:\DSC5003\metroflow\cloudflare\share.ps1
-powershell -ExecutionPolicy Bypass -File D:\DSC5003\metroflow\cloudflare\stop-sharing.ps1
+powershell -ExecutionPolicy Bypass -File D:\projects\5003\metroflow\cloudflare\share.ps1
+powershell -ExecutionPolicy Bypass -File D:\projects\5003\metroflow\cloudflare\stop-sharing.ps1
 ```
 
 Quick Tunnel 重启会变更来源地址，`share.ps1` 会重新发布 Worker 的来源绑定。Cloudflare CLI 已安装在 `cloudflare/node_modules`，命令为 `node node_modules/cf/bin/cf`。发布脚本使用 `cf deploy --prebuilt --mode production`。

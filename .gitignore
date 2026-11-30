@@ -2,10 +2,12 @@ instance/
 __pycache__/
 *.pyc
 data/MetroFlow.zip*
+data/MetroFlow/
 data/metroData_*
 /metroData_*.csv
 .idea/
 .DS_Store
+.pytest_cache/
 .env
 .env.*
 !.env.example

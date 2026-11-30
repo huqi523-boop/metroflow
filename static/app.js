@@ -145,7 +145,174 @@ function renderStations(data) {
     table(["排名", "车站", "站点 ID", "进站", "出站", "合计"], records));
 }
 
-function renderOD(data) {
+function renderODHeatmap(heatmap) {
+  const root = document.getElementById("od-heatmap");
+  if (!root || !heatmap?.periods?.length) return;
+  const canvas = root.querySelector("canvas");
+  const tooltip = root.querySelector(".heatmap-tooltip");
+  const status = root.querySelector(".heatmap-status");
+  const buttons = [...root.querySelectorAll("[data-heat-period]")];
+  const context = canvas.getContext("2d");
+  let active = 0;
+  let selected = null;
+
+  function draw() {
+    const period = heatmap.periods[active];
+    const width = 920, height = 900, left = 180, top = 108, right = 32, bottom = 142;
+    const plotWidth = width - left - right;
+    const plotHeight = height - top - bottom;
+    const count = heatmap.stations.length;
+    const cellWidth = plotWidth / count;
+    const cellHeight = plotHeight / count;
+    canvas.width = width;
+    canvas.height = height;
+    context.clearRect(0, 0, width, height);
+    context.fillStyle = "#ffffff";
+    context.fillRect(0, 0, width, height);
+    context.fillStyle = "#5d307f";
+    context.font = "600 16px Microsoft YaHei, sans-serif";
+    context.fillText(period.label + " OD 热力图", left, 32);
+    context.fillStyle = "#716a80";
+    context.font = "12px Microsoft YaHei, sans-serif";
+    context.fillText(period.start + " 至 " + period.end + " · 合计 " + num(period.total_trips) +
+      " 人次 · " + num(period.nonzero_cells) + " 个有向站对", left, 54);
+    context.fillText("横轴：到达站　纵轴：出发站　颜色为对数客流", left, 76);
+    context.strokeStyle = "#ded9e8";
+    context.strokeRect(left, top, plotWidth, plotHeight);
+
+    const maxLog = Math.log1p(Math.max(1, period.max_trips));
+    for (const [origin, destination, trips] of period.matrix) {
+      const related = selected == null || origin === selected || destination === selected;
+      const strength = Math.log1p(trips) / maxLog;
+      context.fillStyle = related
+        ? "rgba(117,75,225," + (0.1 + 0.86 * strength) + ")"
+        : "rgba(117,75,225,0.018)";
+      context.fillRect(left + destination * cellWidth, top + origin * cellHeight,
+        cellWidth + 0.34, cellHeight + 0.34);
+    }
+
+    const labelStep = Math.max(1, Math.ceil(count / 12));
+    context.fillStyle = "#625b72";
+    context.font = "10px Microsoft YaHei, sans-serif";
+    for (let index = 0; index < count; index += labelStep) {
+      const label = heatmap.stations[index].name;
+      const short = label.length > 24 ? label.slice(0, 22) + "..." : label;
+      context.textAlign = "right";
+      context.fillText(short, left - 8, top + (index + 0.68) * cellHeight);
+      context.save();
+      context.translate(left + (index + 0.5) * cellWidth, top + plotHeight + 8);
+      context.rotate(-Math.PI / 4);
+      context.textAlign = "right";
+      context.fillText(short, 0, 0);
+      context.restore();
+    }
+    context.textAlign = "left";
+    context.fillStyle = "#5d307f";
+    context.font = "600 12px Microsoft YaHei, sans-serif";
+    context.fillText("高频", width - right - 70, 54);
+    context.fillStyle = "rgba(117,75,225,0.9)";
+    context.fillRect(width - right - 40, 42, 36, 14);
+    status.textContent = period.label + " · " + (period.source === "summary" ? "版本汇总" :
+      period.source === "daily" ? "日期汇总" : "明细计算") + (selected == null ? "" :
+      " · 已高亮 " + heatmap.stations[selected].name);
+    buttons.forEach((button) => button.classList.toggle("active", button.dataset.heatPeriod === period.key));
+  }
+
+  function geometry() {
+    const count = heatmap.stations.length;
+    return {left: 180, top: 108, right: 32, bottom: 142, count,
+      width: canvas.width - 212, height: canvas.height - 250};
+  }
+
+  function point(event) {
+    const box = canvas.getBoundingClientRect();
+    const x = (event.clientX - box.left) * canvas.width / box.width;
+    const y = (event.clientY - box.top) * canvas.height / box.height;
+    const plot = geometry();
+    if (x < plot.left || x > plot.left + plot.width || y < plot.top || y > plot.top + plot.height) return null;
+    return {
+      x, y,
+      row: Math.min(plot.count - 1, Math.floor((y - plot.top) * plot.count / plot.height)),
+      col: Math.min(plot.count - 1, Math.floor((x - plot.left) * plot.count / plot.width)),
+    };
+  }
+
+  canvas.addEventListener("mousemove", (event) => {
+    const hit = point(event);
+    if (!hit) {
+      tooltip.hidden = true;
+      return;
+    }
+    const period = heatmap.periods[active];
+    const key = hit.row * heatmap.stations.length + hit.col;
+    const trips = period.lookup?.[key] ?? 0;
+    tooltip.innerHTML = "<strong>" + esc(heatmap.stations[hit.row].name) + " → " +
+      esc(heatmap.stations[hit.col].name) + "</strong><span>" + num(trips) + " 人次</span>";
+    tooltip.hidden = false;
+    tooltip.style.left = Math.min(event.clientX - root.getBoundingClientRect().left + 14,
+      root.clientWidth - 230) + "px";
+    tooltip.style.top = event.clientY - root.getBoundingClientRect().top + 14 + "px";
+  });
+  canvas.addEventListener("mouseleave", () => { tooltip.hidden = true; });
+  canvas.addEventListener("click", (event) => {
+    const hit = point(event);
+    if (!hit) return;
+    selected = selected === hit.col ? null : hit.col;
+    draw();
+  });
+  buttons.forEach((button) => button.addEventListener("click", () => {
+    active = heatmap.periods.findIndex((period) => period.key === button.dataset.heatPeriod);
+    selected = null;
+    draw();
+  }));
+  for (const period of heatmap.periods) {
+    period.lookup = new Map(period.matrix.map(([origin, destination, trips]) =>
+      [origin * heatmap.stations.length + destination, trips]));
+  }
+  draw();
+}
+
+function renderOD(data, peak, heatmap) {
+  if (peak) {
+    const periods = peak.periods ?? [];
+    const heatmapMarkup = heatmap ? panel("OD 热力图",
+      "横轴为到达站，纵轴为出发站；颜色采用对数刻度，点击矩阵可高亮一个车站的相关流向。",
+      '<div class="heatmap-toolbar"><button type="button" data-heat-period="morning">早高峰</button>' +
+      '<button type="button" data-heat-period="evening">晚高峰</button><span class="heatmap-status"></span></div>' +
+      '<div class="heatmap-frame"><canvas aria-label="早晚高峰 OD 热力图"></canvas>' +
+      '<div class="heatmap-tooltip" hidden></div></div>').replace(
+        '<section class="panel">', '<section class="panel" id="od-heatmap">') : "";
+    const periodPanels = periods.map((period) => panel(
+      period.label + "双向站对 TOP 8",
+      period.start + " 至 " + period.end + "，双向合计 " + num(period.total_trips) +
+        " 人次，共 " + num(period.pair_count) + " 对车站",
+      bars(period.top_pairs.slice(0, 8), (r) => r.a_name + " 至 " + r.b_name,
+        (r) => r.total, () => period.key === "morning" ? "" : "mint")
+    )).join("");
+    const pairRecords = periods.flatMap((period) => period.top_pairs.slice(0, 10).map((r, i) => [
+      i + 1, esc(period.label), esc(r.a_name + " 至 " + r.b_name), num(r.forward), num(r.reverse),
+      num(r.total), num(r.imbalance)
+    ]));
+    const netRecords = periods.flatMap((period) =>
+      [...period.net_in.slice(0, 5), ...period.net_out.slice(0, 5)].map((r) => [
+        esc(period.label), esc(r.name), num(r.inbound), num(r.outbound),
+        r.net > 0 ? badge("净流入 " + num(r.net), "green") : badge("净流出 " + num(-r.net))
+      ])
+    );
+    content.innerHTML = heatmapMarkup + '<div class="panels">' + periodPanels + "</div>" +
+      '<div class="panels">' + panel("双向 OD 对比", "同一对车站按两个方向合并，方向差为两侧客流差值。",
+        table(["排名", "时段", "站对", "正向", "反向", "双向合计", "方向差"], pairRecords)) +
+      panel("高峰净流向", "净流入为到达本站客流减去从本站出发客流，显示两个方向各自前 5 名。",
+        table(["时段", "车站", "流入", "流出", "净流向"], netRecords)) + "</div>" +
+      '<div class="panels">' + panel("OD 站对 TOP 20", "按方向汇总，同一对车站的两个方向分别计算。",
+        table(["排名", "出发站", "到达站", "人次"],
+          data.od.map((r, i) => [i + 1, esc(r.origin), esc(r.destination), num(r.trips)]))) +
+      panel("热门方向 TOP 8", "按已发布 OD 数据汇总。",
+        bars(data.od.slice(0, 8), (r) => r.origin + " 至 " + r.destination,
+          (r) => r.trips, () => "mint")) + "</div>";
+    renderODHeatmap(heatmap);
+    return;
+  }
   const names = (r) => r.origin + " → " + r.destination;
   const records = data.od.map((r, i) => [i + 1, esc(r.origin), esc(r.destination), num(r.trips)]);
   const version = catalog.versions.find((v) => v.id === Number($("version").value));
@@ -367,7 +534,7 @@ function createNetworkMap(element, stations, edges, select) {
 
 let networkMap;
 
-function renderNetwork() {
+function renderNetworkLegacy() {
   const stations = catalog.stations;
   const map = new Map(stations.map((s) => [s.id, s]));
   content.innerHTML = '<div class="panels network-panels">' + panel("上海线网地图", num(stations.length) + " 个站点 · " + num(catalog.edges.length) + " 条邻接连接",
@@ -399,11 +566,111 @@ function renderNetwork() {
   show(selectedStation || stations[0]?.id);
 }
 
+function renderNetwork() {
+  const stations = catalog.stations;
+  const stationMap = new Map(stations.map((station) => [station.id, station]));
+  const memberships = new Map();
+  const lineStations = new Map(catalog.lines.map((line) => [line.id, []]));
+  for (const item of catalog.station_lines) {
+    memberships.set(item.station_id, [...(memberships.get(item.station_id) ?? []), item.line_id]);
+    lineStations.get(item.line_id)?.push(item);
+  }
+  for (const items of lineStations.values()) items.sort((a, b) => a.station_order - b.station_order);
+  const lineMap = new Map(catalog.lines.map((line) => [line.id, line]));
+  const edgeKey = (a, b) => a < b ? a + ":" + b : b + ":" + a;
+  function railEdges(lineId = 0) {
+    const found = new Map();
+    const lines = lineId ? [lineId] : catalog.lines.map((line) => line.id);
+    for (const id of lines) {
+      const items = lineStations.get(id) ?? [];
+      for (let index = 0; index < items.length - 1; index++) {
+        const a = items[index].station_id, b = items[index + 1].station_id;
+        found.set(edgeKey(a, b), {a, b});
+      }
+    }
+    return [...found.values()];
+  }
+  let currentEdges = railEdges();
+  const stationSelect = () => stations.map((station) =>
+    '<option value="' + station.id + '">' + esc(station.name) + " · " + station.id + "</option>").join("");
+  content.innerHTML = '<div class="panels network-panels">' + panel("上海线网地图",
+    num(stations.length) + " 个车站 · 14 条线路 · 55 个换乘站",
+    '<label class="field">线路筛选<select id="network-line"><option value="0">全部线路</option>' +
+      catalog.lines.map((line) => '<option value="' + line.id + '">' + esc(line.name) +
+        " · " + line.station_count + " 站</option>").join("") + "</select></label>" +
+    '<p class="map-help" id="map-help">滚轮或双指缩放，拖动平移。点击站点查看线路和邻接关系。</p>' +
+    '<div id="network-map" class="map" role="region" aria-label="上海地铁交互地图" aria-describedby="map-help" tabindex="0">' +
+    '<div class="map-tiles" aria-hidden="true"></div><svg class="map-overlay" aria-hidden="true"></svg>' +
+    '<div class="map-controls"><button type="button" data-map="in" aria-label="放大">+</button>' +
+    '<button type="button" data-map="out" aria-label="缩小">−</button>' +
+    '<button type="button" data-map="fit">全网</button></div>' +
+    '<span class="map-warning" hidden>底图暂时无法加载，仍可查看线网。</span>' +
+    '<a class="map-credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></div>') +
+    panel("线路与换乘", "查看站点所属线路，并查询两个车站之间换乘次数最少的路径。",
+      '<label class="field">车站<select id="network-station">' + stationSelect() + '</select></label>' +
+      '<div id="station-detail"></div><hr class="divider">' +
+      '<form id="route-form" class="route-form"><div class="form-row">' +
+      '<label class="field">起点<select name="from">' + stationSelect() + '</select></label>' +
+      '<label class="field">终点<select name="to">' + stationSelect() + '</select></label>' +
+      '</div><button class="button primary" type="submit">计算换乘路径</button></form>' +
+      '<div id="route-result"></div>') + "</div>";
+
+  function detail(id, focus = false) {
+    selectedStation = Number(id);
+    const station = stationMap.get(selectedStation);
+    if (!station) return;
+    $("network-station").value = station.id;
+    networkMap?.select(station.id, focus);
+    const lines = (memberships.get(station.id) ?? []).map((lineId) =>
+      badge(lineMap.get(lineId).name, lineId === 1 ? "red" : ""));
+    const neighbors = currentEdges.flatMap(({a, b}) => a === station.id ? [b] : b === station.id ? [a] : []);
+    $("station-detail").innerHTML = "<h3>" + esc(station.name) + '</h3><p class="muted">站点 ID ' + station.id +
+      " · " + station.lon.toFixed(4) + "°E / " + station.lat.toFixed(4) + "°N</p>" +
+      '<div class="line-pills">' + lines.join("") + (lines.length > 1 ? badge("换乘站", "green") : "") + "</div>" +
+      table(["邻接车站", "站点 ID"], neighbors.map((id) => [esc(stationMap.get(id).name), id]), "当前线路无邻接记录。") +
+      '<p><button id="query-station" class="button">查询本站客流</button></p>';
+    $("query-station").onclick = () => { $("station").value = station.id; go("stations"); };
+  }
+
+  function mount(lineId = 0) {
+    networkMap?.dispose();
+    const visible = lineId ? new Set((lineStations.get(lineId) ?? []).map((item) => item.station_id)) : null;
+    const mapStations = visible ? stations.filter((station) => visible.has(station.id)) : stations;
+    currentEdges = railEdges(lineId);
+    networkMap = createNetworkMap($("network-map"), mapStations, currentEdges, detail);
+    detail((visible && mapStations.some((station) => station.id === selectedStation))
+      ? selectedStation : mapStations[0]?.id);
+  }
+
+  $("network-line").onchange = (event) => mount(Number(event.target.value));
+  $("network-station").onchange = (event) => detail(event.target.value, true);
+  $("route-form").onsubmit = async (event) => {
+    event.preventDefault();
+    const data = new FormData(event.target);
+    const result = $("route-result");
+    result.innerHTML = '<p class="muted">正在计算路径…</p>';
+    try {
+      const route = await api("/api/route?from=" + data.get("from") + "&to=" + data.get("to"));
+      const legs = route.legs.map((leg, index) => [
+        index + 1, '<span class="line-swatch" style="background:' + esc(leg.color) + '"></span>' + esc(leg.line_name),
+        esc(leg.stations[0].name), esc(leg.stations.at(-1).name), num(leg.stations.length - 1)
+      ]);
+      result.innerHTML = '<p class="route-summary">全程 ' + num(route.hops) + " 站，" +
+        num(route.transfers) + " 次换乘</p>" +
+        table(["段", "线路", "起点", "终点", "站数"], legs);
+    } catch (error) {
+      result.innerHTML = '<p class="form-message">' + esc(error.message) + "</p>";
+    }
+  };
+  mount();
+}
+
 function loginForm() {
-  content.innerHTML = panel("管理员登录", session.configured ? "登录后可上传、发布和维护线网。" :
+  content.innerHTML = panel("用户登录", session.configured ? "按账号角色获得导入、发布或线网维护权限。" :
     "首次使用请在项目目录运行 python app.py init-admin，设置密码后即可登录。",
   '<p><a href="https://doi.org/10.6084/m9.figshare.33436675" target="_blank" rel="noopener">下载正式 MetroFlow 修正版（2017 年 5—8 月）</a></p>' +
-  '<form id="login-form" class="admin-form"><label class="field">管理员密码<input type="password" name="password" autocomplete="current-password" required></label>' +
+  '<form id="login-form" class="admin-form"><label class="field">用户名<input type="text" name="username" value="admin" autocomplete="username" required></label>' +
+  '<label class="field">密码<input type="password" name="password" autocomplete="current-password" required></label>' +
   '<p class="form-message" role="status"></p><button class="button primary">登录</button></form>');
   $("login-form").onsubmit = async (event) => {
     event.preventDefault();
@@ -427,8 +694,12 @@ const input = (name, label, type = "text", extra = "") => '<label class="field">
   name + '" type="' + type + '" ' + extra + "></label>";
 
 async function renderAdmin(id) {
-  if (!session.admin) return loginForm();
-  const {batches, aliases, network_log: log} = await api("/api/batches");
+  if (!session.user) return loginForm();
+  const can = (capability) => session.user.capabilities.includes(capability);
+  const [{batches, aliases, network_log: log}, usersData] = await Promise.all([
+    api("/api/batches"),
+    session.admin ? api("/api/users") : Promise.resolve({users: []}),
+  ]);
   if (id !== requestId) return;
   const batchRows = batches.map((b) => [
     b.status === "ready" && !b.demo ? '<label class="check"><input type="checkbox" name="batch" value="' + b.id + '"> #' + b.id + "</label>" : "#" + b.id,
@@ -437,6 +708,17 @@ async function renderAdmin(id) {
     b.issues.length ? '<details><summary>查看错误</summary>' + b.issues.map((e) => "<div>第 " + e.line + " 行 · " + esc(e.message) + "</div>").join("") + "</details>" :
       b.audit ? "对账通过 · " + num(b.audit.stored_rows) + " 行 / " + num(b.audit.stored_total) + " 人次" : "—",
   ]);
+  const usersPanel = session.admin ? panel("用户与角色", "管理员可创建操作员和发布审核员，密码至少 10 位。",
+    '<form id="user-form"><div class="form-row">' +
+    input("username", "用户名") +
+    input("password", "初始密码", "password", 'minlength="10"') +
+    '<label class="field">角色<select name="role"><option value="operator">数据操作员</option>' +
+    '<option value="reviewer">发布审核员</option><option value="admin">管理员</option></select></label>' +
+    '<button class="button primary">创建用户</button></div><p class="form-message" role="status"></p></form>' +
+    table(["ID", "用户名", "角色", "状态"], usersData.users.map((user) => [
+      user.id, esc(user.username), esc({admin: "管理员", operator: "数据操作员", reviewer: "发布审核员"}[user.role]),
+      user.active ? badge("启用", "green") : badge("停用", "red")
+    ]))) : "";
   content.innerHTML = '<div class="stack">' + panel("正式客流数据", "MetroFlow 修正版覆盖 2017-05-01 至 2017-08-31，10 分钟粒度。下载后可直接选择 ZIP，分别导入进出站和 OD。",
     '<a class="button" href="https://ndownloader.figshare.com/files/68207551" target="_blank" rel="noopener">下载 MetroFlow.zip（约 1.13 GB）</a> ' +
     '<a href="https://doi.org/10.6084/m9.figshare.33436675" target="_blank" rel="noopener">数据发布页与说明</a>') +
@@ -463,10 +745,27 @@ async function renderAdmin(id) {
       adminForm("calendar", "配置工作日历", input("start", "开始日期", "date") + input("end", "结束日期", "date") +
         '<label class="field">日期类型<select name="workday"><option value="1">工作日</option><option value="0">非工作日</option></select></label>') +
       '<h3>站点别名</h3>' + table(["来源编码", "正式站点 ID"], aliases.map((r) => [esc(r.code), r.station_id]), "暂无别名。") +
-      '<h3>最近维护记录</h3>' + table(["时间（UTC）", "操作"], log.map((r) => [esc(r.created), esc(r.detail)]), "暂无维护记录。")) + "</div>";
-  $("import-form").onsubmit = upload;
-  $("publish-form").onsubmit = publishVersion;
-  content.querySelectorAll(".network-form").forEach((form) => { form.onsubmit = saveNetwork; });
+      '<h3>最近维护记录</h3>' + table(["时间（UTC）", "操作"], log.map((r) => [esc(r.created), esc(r.detail)]), "暂无维护记录。")) +
+    usersPanel + "</div>";
+  if (can("import")) $("import-form").onsubmit = upload;
+  else $("import-form").closest(".panel").remove();
+  if (can("publish")) $("publish-form").onsubmit = publishVersion;
+  else $("publish-form").closest(".panel").remove();
+  if (can("network")) content.querySelectorAll(".network-form").forEach((form) => { form.onsubmit = saveNetwork; });
+  else content.querySelectorAll(".network-form").forEach((form) => form.remove());
+  if (session.admin) {
+    $("user-form").onsubmit = async (event) => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      try {
+        await api("/api/users", Object.fromEntries(new FormData(form)));
+        await go("admin");
+        notice("用户已创建。", "success");
+      } catch (error) {
+        form.querySelector(".form-message").textContent = error.message;
+      }
+    };
+  }
 }
 
 function upload(event) {
@@ -583,11 +882,15 @@ async function go(next) {
     }
     const params = new URLSearchParams(new FormData(filters));
     if (page === "od") params.set("od", "1");
-    const data = await api("/api/query?" + params);
+    const [data, peak, heatmap] = page === "od"
+      ? await Promise.all([api("/api/query?" + params), api("/api/peak?" + params),
+          api("/api/heatmap?" + params)])
+      : [await api("/api/query?" + params), null, null];
     if (id !== requestId) return;
     if (version.demo) notice("演示数据 · 站点与工作日日历来自 MetroFlow，图表中的客流为模拟值。");
     else if (data.low_coverage.length) notice("所选日期包含论文标记的缺数日 " + data.low_coverage.join("、") + "。可在“更多筛选”中排除。");
-    ({overview: renderOverview, stations: renderStations, od: renderOD, versions: renderVersions})[page](data);
+    if (page === "od") renderOD(data, peak, heatmap);
+    else ({overview: renderOverview, stations: renderStations, versions: renderVersions})[page](data);
   } catch (error) {
     if (id === requestId) {
       notice(error.message, "error");
@@ -597,7 +900,10 @@ async function go(next) {
 }
 
 function accountLabel() {
-  $("account-label").textContent = session.admin ? "管理员 · 退出" : "访客 · 登录";
+  const roles = {admin: "管理员", operator: "数据操作员", reviewer: "发布审核员"};
+  $("account-label").textContent = session.user
+    ? session.user.username + " · " + roles[session.user.role] + " · 退出"
+    : "访客 · 登录";
 }
 
 async function boot() {
@@ -605,7 +911,7 @@ async function boot() {
   accountLabel();
   $("nav").onclick = (e) => { const tab = e.target.closest("[data-tab]")?.dataset.tab; if (tab) go(tab); };
   $("account").onclick = async () => {
-    if (!session.admin) return go("admin");
+    if (!session.user) return go("admin");
     try { session = {...session, ...await api("/api/logout", {})}; accountLabel(); await go("overview"); }
     catch (error) { notice(error.message, "error"); }
   };

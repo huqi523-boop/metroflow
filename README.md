@@ -1,90 +1,129 @@
 # MetroFlow 上海轨道交通客流与运营数据平台
 
-基于 Python 标准库、SQLite 和浏览器原生 JavaScript 的本地数据库应用。包含客流看板、站点排行、OD 分析、线网地图、版本追溯及管理员工作台。
+基于 Python 标准库、SQLite 和浏览器原生 JavaScript 的数据库应用。支持客流总览、车站排行、早晚高峰双向 OD、OD 热力图、线路筛选、换乘路径、版本追溯和管理员导入维护。
 
-## 启动
+## 项目目录
 
-在 PowerShell 中运行。需要 Python 3.11 或更新版本，无第三方依赖。
+```text
+D:\projects\5003\
+├─ metroflow\           # 源代码、测试和文档
+│  ├─ app.py
+│  ├─ database.py
+│  ├─ schema.sql
+│  ├─ cloudflare\
+│  ├─ data\             # 小型应用元数据
+│  ├─ docs\             # 数据字典、API、测试和性能文档
+│  ├─ static\           # 前端
+│  ├─ tests\
+│  └─ tools\            # 数据和性能工具
+├─ runtime\
+│  ├─ formal\           # 正式 SQLite 数据库和导入源文件
+│  ├─ demo\             # 演示数据库
+│  ├─ test-state\       # 测试数据库
+│  ├─ screenshots\      # 页面验收截图
+│  └─ archive\          # 重复文件归档
+├─ datasets\
+│  ├─ MetroFlow\        # 解压后的原始客流 CSV
+│  └─ archives\         # 官方下载 ZIP
+└─ documents\           # 作业和项目 Word 文档
+```
+
+正式数据库：
+
+```text
+D:\projects\5003\runtime\formal\metroflow.sqlite3
+```
+
+## 启动正式平台
 
 ```powershell
-cd D:\DSC5003\metroflow
+cd D:\projects\5003\metroflow
+$env:METROFLOW_STATE = "D:\projects\5003\runtime\formal"
+python app.py serve --no-demo --port 8765
+```
+
+浏览器打开：
+
+```text
+http://127.0.0.1:8765/
+```
+
+访客可以直接查看正式数据。管理员需要先执行：
+
+```powershell
+$env:METROFLOW_STATE = "D:\projects\5003\runtime\formal"
 python app.py init-admin
-python app.py serve
 ```
 
-打开 [本地平台](http://127.0.0.1:8765/)。访客可以查询发布版本。管理员使用第一条 Python 命令设置的密码登录并管理数据。省略密码设置即可先以访客身份演示。服务仅监听本机地址。若端口已占用，使用 `python app.py serve --port 8766`。如需从空客流库启动，设置独立的 `METROFLOW_STATE` 目录并运行 `python app.py serve --no-demo`。
+命令会先询问管理员用户名，再设置至少 10 位密码。
 
-## 通过 Cloudflare 分享
+## 当前数据
 
-固定访问地址为 [MetroFlow 上海地铁客流平台](https://metroflow-shanghai.huqi523.workers.dev)。
+- 正式进出站：2017-05-01 至 2017-08-31，3,788,892 行，123 天。
+- 正式 OD：2017-05-01 至 2017-08-31，267,318,222 行，123 天。
+- 有向 OD 总客流：713,808,506。
+- 302 个车站、349 条原始邻接、14 条历史线路、55 个换乘站。
+- 默认早高峰 07:00 至 09:00，晚高峰 17:00 至 19:00。
 
-Cloudflare Workers 托管页面，并将 API 请求通过 Cloudflare Tunnel 转发到本机的 Python 服务。SQLite 数据库和原始文件保存在本机。老师和同学通过发布的 HTTPS 网址访问，演示期间电脑需要保持开机、联网并保持隧道运行。
+正式库包含 22 张表，并通过 SQLite 完整性和外键检查。
 
-在这台已完成 Cloudflare CLI 登录和客户端安装的电脑上，运行以下命令启动隧道并更新固定网址的接口入口。已有 PyCharm 服务会被复用，尚未启动服务时脚本会自动启动。
+## 功能
+
+- 客流总览：日趋势、10 分钟分布、工作日与非工作日对比。
+- 车站排行：按进站与出站合计排序。
+- OD 分析：热门有向站对、早晚高峰双向对比、方向差和净流向。
+- OD 热力图：302×302 有向矩阵，支持悬停和车站高亮。
+- 轨道线网：按线路筛选、查看所属线路和换乘站。
+- 换乘路径：优先减少换乘次数，再减少乘坐站数。
+- 版本溯源：查看批次、源文件、SHA-256 和版本日期映射。
+- 导入维护：CSV、CSV.GZ、MetroFlow ZIP 校验、对账和发布。
+- 多用户角色：管理员、数据操作员和发布审核员。
+
+## 数据导入
+
+原始数据不提交 GitHub：
+
+```text
+D:\projects\5003\datasets\MetroFlow\metroData_InOutFlow.csv
+D:\projects\5003\datasets\MetroFlow\metroData_ODFlow_10.csv
+D:\projects\5003\datasets\archives\MetroFlow.zip
+```
+
+命令行导入示例：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File D:\DSC5003\metroflow\cloudflare\share.ps1
+python app.py import station "D:\projects\5003\datasets\MetroFlow\metroData_InOutFlow.csv"
+python app.py import od "D:\projects\5003\datasets\MetroFlow\metroData_ODFlow_10.csv"
 ```
 
-停止公网数据访问可运行以下命令。
+也可以上传官方 `MetroFlow.zip`。系统支持 `inFlow/outFlow`、`originStation/destinationStation` 和统一模板字段。
+
+## 测试与性能
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File D:\DSC5003\metroflow\cloudflare\stop-sharing.ps1
+cd D:\projects\5003\metroflow
+python -B -m unittest discover -s tests -v
+node --check static/app.js
+node cloudflare/test.mjs
+python -B tools/benchmark_queries.py --state "D:\projects\5003\runtime\formal" --version 1 --runs 3
 ```
 
-隧道重新启动后临时来源地址会变化，`share.ps1` 会重新发布接口配置，固定的 Workers 网址继续使用。运行日志位于 `cloudflare/logs/`。Cloudflare 提供页面托管和转发，数据查询仍由本机完成。
+正式数据完整范围查询中位耗时约 2.4 秒，早晚高峰接口约 1.3 秒，热力图接口约 0.6 秒。
 
-## 数据及导入
+## 文档
 
-2026-11-21 已导入并发布正式数据。进出站覆盖 2017-05-01 至 2017-08-31，3,788,892 行。修正版 OD 覆盖 2017-05-15 至 2017-05-17，7,490,882 行。另保留了进出站单日和两周的审核批次。来源、SHA-256、行数和客流合计对账见 `data/import_quality_report.json`。
+- `docs/MEMORY.md`：后续对话和接手成员的主记忆文档。
+- `docs/DATA_DICTIONARY.md`：23 张表的字段、约束和关系。
+- `docs/API.md`：全部查询和管理员接口。
+- `docs/FORMAL_DATA_REGRESSION.md`：正式数据导入与完整性回归。
+- `docs/PERFORMANCE.md`：索引、预聚合和查询性能。
+- `docs/PEAK_ANALYSIS.md`：早晚高峰双向 OD。
+- `docs/HEATMAP.md`：OD 热力图。
+- `docs/LINE_TRANSFER.md`：历史线路和换乘路径。
+- `docs/PROJECT_HANDOFF.md`：项目交接与后续任务。
 
-进出站 CSV 已核对 ZIP 成员 CRC32。完整 ZIP 下载中断，OD 从已收到的修正版数据流中截取完整的 5 月 15—17 日，未完成完整 OD 成员的 CRC 检查。两份 CSV 保存在 `data/`，原件另按 SHA-256 保存在 `instance/sources/`。版本页分别显示进出站和 OD 覆盖期。
+## 数据来源
 
-- 初次启动写入官方仓库中的 302 个车站、邻接关系和 123 天工作日日历。默认创建明确标注的 14 天模拟客流版本，方便立即查看全流程界面。正式版本与模拟版本独立。
-- 正式进出站和 OD 文件在 [Figshare 修正版](https://doi.org/10.6084/m9.figshare.33436675)。[备用官方下载入口](https://ndownloader.figshare.com/files/68207551) 提供 MetroFlow.zip。GitHub 提供处理代码及元数据。
-- 界面中进入 **导入与维护 → 上传与质量检查**，选择进出站或 OD 类型、开始和结束日期。可以直接上传 MetroFlow.zip，程序按原始表头寻找对应 CSV。也可单独上传 CSV、CSV.GZ。默认导入 2017-05-15 至 2017-05-28，可改成其他日期。
-- 原始下载包的实际表头使用 `inFlow/outFlow` 和 `originStation/destinationStation`，导入器同时兼容论文表格里的 `IF/OF` 和 `O-Station/D-Station`。
-- 审核通过后记录导入范围内源文件与数据库的行数、客流合计及差值。重复导入相同文件及日期范围会返回已有批次，日期范围不同会创建新批次。
-- 系统校验表头、日期、日历覆盖、10 分钟时段、站点匹配、非负整数客流及复合键重复。遇到异常时整批拒绝并记录总数及前 100 个示例。缺失站点编码可先添加别名，或修正文件，再重新上传。
-- 勾选审核通过的进出站和 OD 批次，命名并发布。正式版本继承上一正式版本。同类型、同日期的新批次替换该日整天，因此补录时请为受影响日期提供完整当日记录。选中的批次之间如有同类型日期重叠，整个发布事务回滚。
-- 论文标记了 2017-05-04、05-08、05-09、06-16、06-27、06-28 六个缺数日。筛选栏可排除这些日期。工作日与非工作日的日均以该类有数据的日期数为分母。
-
-完整 OD 文件较大，建议用命令行导入。命令和网页使用同一套校验和发布逻辑。命令行管理依赖操作系统对项目和数据库目录的访问权限。为原始文件、数据库、WAL 及临时聚合预留足够磁盘空间。
-
-```powershell
-python app.py import station "D:\下载\实际进出站文件.csv"
-python app.py import od "D:\下载\实际修正版OD文件.csv"
-python app.py import station "D:\下载\MetroFlow.zip" --start 2017-05-15 --end 2017-05-28
-python app.py import od "D:\下载\MetroFlow.zip" --start 2017-05-15 --end 2017-05-28
-# 用上述两条命令返回的批次 ID 替换下面的 3、4。
-python app.py publish "MetroFlow Corrected v1" 3 4
-```
-
-标准模板字段如下，日期接受 YYYY-MM-DD 或 YYYYMMDD，时间接受 HH:MM 或 HHMMSS。原始数据若有结束时刻会校验其与开始时刻相差 10 分钟。平台分析总客流，原件中其他字段随原件保留。
-
-| 类型 | 统一模板表头 | 兼容的论文原始字段 |
-| --- | --- | --- |
-| 进出站 | date,start_time,station_id,entries,exits | Date,StartTime,Station,IF,OF |
-| OD | date,start_time,origin_id,destination_id,trips | Date,StartTime,O-Station,D-Station,Flow |
-
-## 数据库设计
-
-| 表 | 用途 |
-| --- | --- |
-| `station`、`edge`、`alias`、`network_log` | 车站、无向邻接、编码映射、维护记录 |
-| `calendar` | 日期及工作日类型。已发布日期的分类固定 |
-| `batch`、`batch_day` | 源文件名、来源、SHA-256、审核状态和日期覆盖 |
-| `station_flow`、`od_flow` | 10 分钟进出站和有向 OD 客流 |
-| `od_daily` | 导入时生成的日粒度 OD 聚合，用于整日范围的热门站对查询 |
-| `release`、`release_day` | 发布记录及按数据类型、日期映射到批次的版本快照 |
-| `settings`、`session` | 管理员密码哈希与会话 |
-
-查询使用版本分区主键定位批次，再用客流事实表以批次、日期和时段开头的复合主键限定范围。查询以一致读事务执行。写操作使用 SQLite 事务和 WAL，批次预检查失败回滚事实行，发布成功后才向查询端暴露新版。站名和拓扑显示当前目录，历史版本保留原客流与批次来源。
-
-原始文件以 SHA-256 命名保存在 `instance/sources/`，数据库位于 `instance/metroflow.sqlite3`。历史版本的批次 ID 和 SHA-256 可在 **版本与溯源** 查询。
-
-## 参考资料
-
-- Sun, P., et al. (2025). *Human mobility datasets in the complex metro system of Shanghai*. Scientific Data, 12, 1061. [论文](https://doi.org/10.1038/s41597-025-05416-8)
-- Ariza-Sun. *MetroFlow*. [代码与元数据](https://github.com/Ariza-Sun/MetroFlow)
-- Sun, P., et al. (2026). *Human mobility datasets in the complex metro system of Shanghai: Corrected version*. [修正版数据](https://doi.org/10.6084/m9.figshare.33436675)
+- [MetroFlow 作者仓库](https://github.com/Ariza-Sun/MetroFlow)
+- [论文](https://doi.org/10.1038/s41597-025-05416-8)
+- [修正版数据](https://doi.org/10.6084/m9.figshare.33436675)
