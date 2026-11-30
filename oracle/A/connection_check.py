@@ -11,7 +11,7 @@ import sys
 try:
     import oracledb
 except ImportError:
-    print("python-oracledb is not installed; run: pip install -r oracle/requirements.txt", file=sys.stderr)
+    print("python-oracledb is not installed; run: pip install -r oracle/A/requirements.txt", file=sys.stderr)
     raise SystemExit(2)
 
 

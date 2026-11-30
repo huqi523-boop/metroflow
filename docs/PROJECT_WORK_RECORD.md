@@ -15,7 +15,7 @@ Only the following are counted: new implementation added after the baseline, exi
 | Repository | `huqi523-boop/metroflow` |
 | Baseline branch | `main` |
 | Baseline commit | `d58a94e` |
-| Current working branch | `wm` |
+| Current working branch | `mky` |
 | Counting boundary | Work after the baseline only |
 
 The baseline itself is retained so that changes can be reviewed, but baseline-only functionality is deliberately omitted from the completed-work sections.
@@ -189,21 +189,9 @@ The record distinguishes implemented repository work from local runtime state an
 | Area | Current state |
 | --- | --- |
 | Post-main application features | Implemented in source and covered by the current test suite |
-| Oracle schema scripts | Committed on `wm`; live Oracle validation still requires credentials |
+| Oracle schema scripts | Committed on `mky`; live Oracle validation still requires credentials |
 | B data migration | Implementation and local validation complete; live Oracle migration pending credentials |
 | C Oracle runtime adapter | Not completed |
 | D cloud deployment | Not completed |
 | E stable Cloudflare cutover | Not completed |
 | F final group report and video | A contribution report exists; group-wide assets remain outside this record |
-
-## Source records
-
-| Source | Role in this record |
-| --- | --- |
-| `docs/MEMORY.md` | Consolidated project memory for completed platform work |
-| `docs/PROJECT_HANDOFF.md` | Detailed state and handoff history |
-| `docs/README_CODE_CHANGES.md` | File-by-file comparison against the main baseline |
-| `oracle/VALIDATION_REPORT.md` | Oracle implementation and verification status |
-| `oracle/DATA_DICTIONARY.md` | Oracle table, key and constraint reference |
-| `oracle/migration/VALIDATION_REPORT.md` | B-stage snapshot, reconciliation and persistence evidence |
-| Git history | Repository-level commit evidence |

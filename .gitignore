@@ -15,7 +15,8 @@ data/metroData_*
 *.sqlite3
 *.sqlite3-wal
 *.sqlite3-shm
-oracle/wallet/
+oracle/A/wallet/
+oracle/B/wallet/
 *.sso
 *.p12
 *.jks

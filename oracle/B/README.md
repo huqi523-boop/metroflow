@@ -46,7 +46,7 @@ data/import_quality_report.json
 
 ```powershell
 $env:METROFLOW_STATE = "D:\projects\5003\runtime\formal"
-python -m oracle.migration.cli --dry-run
+python -m oracle.B.cli --dry-run
 ```
 
 该模式不会复制大文件，也不会修改 Oracle。
@@ -58,13 +58,13 @@ python -m oracle.migration.cli --dry-run
 ```powershell
 $env:METROFLOW_STATE = "D:\projects\5003\runtime\formal"
 $env:METROFLOW_PERSIST_ROOT = "D:\projects\5003\runtime\durable"
-python -m oracle.migration.cli --batch-size 5000
+python -m oracle.B.cli --batch-size 5000
 ```
 
 首次运行要求目标表为空。若迁移中断，保留已写入数据并使用：
 
 ```powershell
-python -m oracle.migration.cli --batch-size 5000 --resume
+python -m oracle.B.cli --batch-size 5000 --resume
 ```
 
 `--resume` 使用主键 MERGE，不会重复追加相同事实。
@@ -108,7 +108,7 @@ persisted_at
 ## 重启后验证
 
 ```powershell
-python -m oracle.migration.verify_persistence "D:\projects\5003\runtime\durable"
+python -m oracle.B.verify_persistence "D:\projects\5003\runtime\durable"
 ```
 
 验证包括：

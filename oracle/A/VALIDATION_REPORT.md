@@ -2,7 +2,7 @@
 
 - 日期：2026-11-30
 - 基线：`huqi523-boop/metroflow` `origin/main` 提交 `d58a94e`
-- 目标分支：`wm`
+- 目标分支：`mky`
 
 ## 1. 完成范围
 
@@ -73,4 +73,4 @@ node cloudflare/test.mjs
 - B 必须保留原始 ID；导入后运行 `05_sync_sequences.sql`。
 - C 必须处理 `DATE`、`TIMESTAMP WITH TIME ZONE`、`CLOB` 和保留字字段的转换。
 - `IMPORT_SCOPE` 使用 `NULL` 表示未设置的日期边界。
-- 当前 A 交付未覆盖 `wm` 中不属于 `origin/main` 基线的扩展表。
+- 当前 A 交付未覆盖 `mky` 中不属于 `origin/main` 基线的扩展表。

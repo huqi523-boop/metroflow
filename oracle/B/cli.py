@@ -15,9 +15,9 @@ try:
 except ImportError:
     oracledb = None
 
-from oracle.connection_check import connect_options
-from oracle.migration.file_store import PersistentFileStore, atomic_write_json, hash_file, utc_now
-from oracle.migration.schema_contract import (
+from oracle.A.connection_check import connect_options
+from oracle.B.file_store import PersistentFileStore, atomic_write_json, hash_file, utc_now
+from oracle.B.schema_contract import (
     TABLES,
     convert_table_row,
     insert_sql,

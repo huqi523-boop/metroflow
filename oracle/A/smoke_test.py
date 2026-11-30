@@ -8,7 +8,7 @@ from datetime import date
 try:
     import oracledb
 except ImportError:
-    raise SystemExit("python-oracledb is required: pip install -r oracle/requirements.txt")
+    raise SystemExit("python-oracledb is required: pip install -r oracle/A/requirements.txt")
 
 from connection_check import connect_options
 

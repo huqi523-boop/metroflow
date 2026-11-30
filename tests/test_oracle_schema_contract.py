@@ -6,7 +6,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-ORACLE = ROOT / "oracle"
+ORACLE = ROOT / "oracle" / "A"
 
 EXPECTED_TABLES = {
     "STATION", "EDGE", "ALIAS", "CALENDAR", "BATCH", "BATCH_DAY",

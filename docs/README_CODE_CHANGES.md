@@ -1,12 +1,12 @@
 # MetroFlow 代码文件与仓库改动说明
 
-本文档说明当前 MetroFlow 项目包含哪些代码和文件、完成了哪些功能，以及当前 `wm` 分支相对原始 `huqi523-boop/metroflow` 仓库做了哪些修改。
+本文档说明当前 MetroFlow 项目包含哪些代码和文件、完成了哪些功能，以及当前 `mky` 分支相对原始 `huqi523-boop/metroflow` 仓库做了哪些修改。
 
 ## 对比基线
 
 - 原仓库及基线分支：`huqi523-boop/metroflow` 的 `main`
 - 原仓库基线提交：`d58a94e Initial commit: MetroFlow Shanghai metro platform`
-- 改动目标分支：同一仓库的 `wm`
+- 改动目标分支：同一仓库的 `mky`
 - 原仓库文件数：29
 - 当前分支原有文件数：43
 - 原仓库与当前分支的内容差异：28 个路径
@@ -143,9 +143,9 @@ node cloudflare/test.mjs
 克隆仓库后可以运行：
 
 ```powershell
-git checkout wm
-git diff --name-status origin/main..origin/wm
-git diff --stat origin/main..origin/wm
+git checkout mky
+git diff --name-status origin/main..origin/mky
+git diff --stat origin/main..origin/mky
 ```
 
 第一条命令列出新增、修改、移动和删除的文件；第二条命令显示每个文件的增删行数。
@@ -154,16 +154,17 @@ git diff --stat origin/main..origin/wm
 
 2026-11-30 在本文档首次生成后，新增了 Oracle A 阶段交付。该阶段严格使用仓库 `origin/main` 的 16 表基线：
 
-- `oracle/00_create_app_user.sql`：非 DBA 项目用户和受限 Profile。
-- `oracle/01_schema.sql`：16 张表、主键、外键、唯一约束和 CHECK 约束。
-- `oracle/02_sequences_triggers.sql`：4 个主键序列和 ID 触发器。
-- `oracle/03_indexes.sql`：13 个二级索引。
-- `oracle/04_verify_schema.sql`：Oracle 结构验证。
-- `oracle/05_sync_sequences.sql`：数据迁移后同步显式 ID。
-- `oracle/connection_check.py`：无明文凭据输出的安全连接检查。
-- `oracle/smoke_test.py`：16 表闭合样本和约束失败测试。
-- `oracle/DATA_DICTIONARY.md`：Oracle 字段、类型、约束和接口约定。
-- `oracle/VALIDATION_REPORT.md`：本地验证与真实 Oracle 未验证项。
+- `oracle/A/00_create_app_user.sql`：非 DBA 项目用户和受限 Profile。
+- `oracle/A/01_schema.sql`：16 张表、主键、外键、唯一约束和 CHECK 约束。
+- `oracle/A/02_sequences_triggers.sql`：4 个主键序列和 ID 触发器。
+- `oracle/A/03_indexes.sql`：13 个二级索引。
+- `oracle/A/04_verify_schema.sql`：Oracle 结构验证。
+- `oracle/A/05_sync_sequences.sql`：数据迁移后同步显式 ID。
+- `oracle/A/connection_check.py`：无明文凭据输出的安全连接检查。
+- `oracle/A/smoke_test.py`：16 表闭合样本和约束失败测试。
+- `oracle/A/DATA_DICTIONARY.md`：Oracle 字段、类型、约束和接口约定。
+- `oracle/A/VALIDATION_REPORT.md`：本地验证与真实 Oracle 未验证项。
+- `oracle/B/`：Member B 的 SQLite 快照迁移、逐表逐日对账、持久文件清单和重启验证。
 - `tests/test_oracle_schema_contract.py`：Oracle 文件清单、表、索引和权限静态契约测试。
 
 原仓库 ER 图已经准确覆盖相同的 16 个实体和 18 条关系，Oracle 转换未改变关系结构，因此没有重复交付新的 ER 图。

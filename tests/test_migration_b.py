@@ -5,8 +5,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from oracle.migration.file_store import PersistentFileStore
-from oracle.migration.schema_contract import (
+from oracle.B.file_store import PersistentFileStore
+from oracle.B.schema_contract import (
     TABLES,
     convert_table_row,
     insert_sql,

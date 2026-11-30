@@ -74,19 +74,19 @@ $env:METROFLOW_PERSIST_ROOT = "D:\projects\5003\runtime\durable"
 $env:ORACLE_USER = "METROFLOW_APP"
 $env:ORACLE_PASSWORD = "<由密码管理工具注入>"
 $env:ORACLE_DSN = "<Oracle 服务名>"
-python -m oracle.migration.cli --batch-size 5000
+python -m oracle.B.cli --batch-size 5000
 ```
 
 中断后：
 
 ```powershell
-python -m oracle.migration.cli --batch-size 5000 --resume
+python -m oracle.B.cli --batch-size 5000 --resume
 ```
 
 重启后验证持久文件：
 
 ```powershell
-python -m oracle.migration.verify_persistence "D:\projects\5003\runtime\durable"
+python -m oracle.B.verify_persistence "D:\projects\5003\runtime\durable"
 ```
 
 ## 交接条件

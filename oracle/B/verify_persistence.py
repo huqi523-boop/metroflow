@@ -4,7 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
-from oracle.migration.file_store import PersistentFileStore
+from oracle.B.file_store import PersistentFileStore
 
 
 def main() -> int:
