@@ -1,6 +1,7 @@
 instance/
 __pycache__/
 *.pyc
+.venv/
 data/MetroFlow.zip*
 data/MetroFlow/
 data/metroData_*
@@ -14,3 +15,7 @@ data/metroData_*
 *.sqlite3
 *.sqlite3-wal
 *.sqlite3-shm
+oracle/wallet/
+*.sso
+*.p12
+*.jks
