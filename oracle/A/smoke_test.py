@@ -8,7 +8,7 @@ from datetime import date
 try:
     import oracledb
 except ImportError:
-    raise SystemExit("python-oracledb is required: pip install -r oracle/requirements.txt")
+    raise SystemExit("python-oracledb is required: pip install -r oracle/A/requirements.txt")
 
 from connection_check import connect_options
 
@@ -33,6 +33,17 @@ def main():
                 cursor.execute(
                     "INSERT INTO STATION(ID, NAME, LON, LAT) VALUES (:1, :2, :3, :4)",
                     (990002, "TEST STATION B", 121.500000000, 31.300000000),
+                )
+                cursor.execute(
+                    "INSERT INTO METRO_LINE(ID, NAME, COLOR) VALUES (:1, :2, :3)",
+                    (1, "Test Line", "#123456"),
+                )
+                cursor.execute(
+                    """
+                    INSERT INTO STATION_LINE(STATION_ID, LINE_ID, STATION_ORDER)
+                    VALUES (:1, :2, :3)
+                    """,
+                    (990001, 1, 1),
                 )
                 cursor.execute("INSERT INTO EDGE(A, B) VALUES (:1, :2)", (990001, 990002))
                 cursor.execute(
@@ -80,6 +91,14 @@ def main():
                 )
                 cursor.execute(
                     """
+                    INSERT INTO STATION_DAILY(
+                        BATCH, DAY, STATION_ID, ENTRIES, EXITS
+                    ) VALUES (:1, :2, :3, :4, :5)
+                    """,
+                    (990001, date(2099, 1, 1), 990001, 1, 0),
+                )
+                cursor.execute(
+                    """
                     INSERT INTO OD_FLOW(
                         BATCH, DAY, MINUTE, ORIGIN, DESTINATION, TRIPS
                     ) VALUES (:1, :2, :3, :4, :5, :6)
@@ -94,6 +113,14 @@ def main():
                     (990001, date(2099, 1, 1), 990001, 990002, 1),
                 )
                 cursor.execute(
+                    """
+                    INSERT INTO PEAK_DAILY(
+                        BATCH, DAY, PERIOD, ORIGIN, DESTINATION, TRIPS
+                    ) VALUES (:1, :2, :3, :4, :5, :6)
+                    """,
+                    (990001, date(2099, 1, 1), "morning", 990001, 990002, 1),
+                )
+                cursor.execute(
                     "INSERT INTO RELEASE(ID, LABEL, DEMO) VALUES (:1, :2, :3)",
                     (990001, "ORACLE SMOKE TEST", 1),
                 )
@@ -105,12 +132,34 @@ def main():
                     (990001, "station", date(2099, 1, 1), 990001),
                 )
                 cursor.execute(
+                    """
+                    INSERT INTO RELEASE_OD_PAIR(RELEASE_ID, ORIGIN, DESTINATION, TRIPS)
+                    VALUES (:1, :2, :3, :4)
+                    """,
+                    (990001, 990001, 990002, 1),
+                )
+                cursor.execute(
+                    """
+                    INSERT INTO RELEASE_PEAK_FLOW(
+                        RELEASE_ID, PERIOD, ORIGIN, DESTINATION, TRIPS
+                    ) VALUES (:1, :2, :3, :4, :5)
+                    """,
+                    (990001, "morning", 990001, 990002, 1),
+                )
+                cursor.execute(
                     "INSERT INTO SETTINGS(\"KEY\", \"VALUE\") VALUES (:1, :2)",
                     ("smoke-test", "enabled"),
                 )
                 cursor.execute(
-                    "INSERT INTO \"SESSION\"(TOKEN, EXPIRES) VALUES (:1, :2)",
-                    ("f" * 64, 4102444800),
+                    """
+                    INSERT INTO APP_USER(ID, USERNAME, PASSWORD, ROLE, ACTIVE)
+                    VALUES (:1, :2, :3, :4, :5)
+                    """,
+                    (990001, "smoke-admin", "test-only-password-hash", "admin", 1),
+                )
+                cursor.execute(
+                    "INSERT INTO \"SESSION\"(TOKEN, USER_ID, EXPIRES) VALUES (:1, :2, :3)",
+                    ("f" * 64, 990001, 4102444800),
                 )
                 cursor.execute(
                     "INSERT INTO NETWORK_LOG(ID, DETAIL) VALUES (:1, :2)",
@@ -153,10 +202,20 @@ def main():
                         (990001, date(2099, 1, 1), 367, 990001, 990002, 1),
                     ),
                 )
+                expect_database_error(
+                    "invalid application role",
+                    lambda: cursor.execute(
+                        """
+                        INSERT INTO APP_USER(ID, USERNAME, PASSWORD, ROLE, ACTIVE)
+                        VALUES (:1, :2, :3, :4, :5)
+                        """,
+                        (990002, "invalid-role", "hash", "guest", 1),
+                    ),
+                )
             finally:
                 connection.rollback()
 
-    print("Oracle constraint smoke test passed; all test rows rolled back.")
+    print("Oracle 23-table constraint smoke test passed; all test rows rolled back.")
 
 
 if __name__ == "__main__":
