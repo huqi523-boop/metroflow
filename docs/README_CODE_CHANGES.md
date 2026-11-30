@@ -152,18 +152,20 @@ git diff --stat origin/main..origin/wm
 
 ## 后续新增：Oracle A 阶段
 
-2026-11-30 在本文档首次生成后，新增了 Oracle A 阶段交付。该阶段严格使用仓库 `origin/main` 的 16 表基线：
+2026-11-30 完成独立于 Member B 数据迁移工作的 Oracle A 阶段交付。该阶段严格使用当前应用的
+`schema.sql` 作为 23 表基线：
 
-- `oracle/00_create_app_user.sql`：非 DBA 项目用户和受限 Profile。
-- `oracle/01_schema.sql`：16 张表、主键、外键、唯一约束和 CHECK 约束。
-- `oracle/02_sequences_triggers.sql`：4 个主键序列和 ID 触发器。
-- `oracle/03_indexes.sql`：13 个二级索引。
-- `oracle/04_verify_schema.sql`：Oracle 结构验证。
-- `oracle/05_sync_sequences.sql`：数据迁移后同步显式 ID。
-- `oracle/connection_check.py`：无明文凭据输出的安全连接检查。
-- `oracle/smoke_test.py`：16 表闭合样本和约束失败测试。
-- `oracle/DATA_DICTIONARY.md`：Oracle 字段、类型、约束和接口约定。
-- `oracle/VALIDATION_REPORT.md`：本地验证与真实 Oracle 未验证项。
+- `oracle/A/00_create_app_user.sql`：非 DBA 项目用户和受限 Profile。
+- `oracle/A/01_schema.sql`：23 张表、23 个主键、31 个外键、3 个唯一约束和 37 个 CHECK 约束。
+- `oracle/A/02_sequences_triggers.sql`：5 个主键序列和 5 个 ID 触发器。
+- `oracle/A/03_indexes.sql`：22 个二级索引。
+- `oracle/A/04_verify_schema.sql`：Oracle 结构验证。
+- `oracle/A/05_sync_sequences.sql`：数据迁移后同步显式 ID。
+- `oracle/A/connection_check.py`：无明文凭据输出的安全连接检查。
+- `oracle/A/smoke_test.py`：23 表闭合样本和约束失败测试。
+- `oracle/A/DATA_DICTIONARY.md`：Oracle 字段、类型、约束和接口约定。
+- `oracle/A/VALIDATION_REPORT.md`：本地验证与真实 Oracle 未验证项。
 - `tests/test_oracle_schema_contract.py`：Oracle 文件清单、表、索引和权限静态契约测试。
 
-原仓库 ER 图已经准确覆盖相同的 16 个实体和 18 条关系，Oracle 转换未改变关系结构，因此没有重复交付新的 ER 图。
+现有 `docs/database_er.mmd` 已覆盖 23 个实体和 31 条关系，与当前应用结构一致。Oracle 转换只调整
+物理类型、标识符和约束实现，不改变实体关系，因此无需新增重复 ER 文件。

@@ -1,7 +1,7 @@
 # MetroFlow Oracle 数据字典
 
 - 版本：A 阶段初稿
-- 基线：`huqi523-boop/metroflow` `mky` 分支当前 23 表应用模式
+- 基线：仓库当前应用的 `schema.sql`（23 表模式），独立于 Member B 数据迁移交付
 - 业务表：23
 时区：应用业务日期按 Asia/Shanghai 解释；审计时间使用 Oracle `TIMESTAMP WITH TIME ZONE`
 
