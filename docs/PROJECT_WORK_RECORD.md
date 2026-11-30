@@ -165,9 +165,10 @@ Member B owns the migration and persistence implementation. It uses the same 16-
 | Daily reconciliation | Six date-bearing tables compared by day and numeric totals |
 | File persistence | SHA-256 object paths, atomic writes and JSON manifest |
 | Restart traceability | Separate-process verification checks object presence, size and hash |
-| Existing-resource test | Seven test files persisted; restart verification checked all seven |
+| Formal snapshot | 9,437,163,520-byte snapshot passed quick check |
+| Formal persistence | Two source files and one report persisted; restart verification checked all three |
 
-The source snapshot and daily inventory logic were exercised against the isolated test state. A complete live Oracle migration remains pending because the real Oracle service and credentials are not available.
+The formal source snapshot and daily inventory logic were executed against the 9.4 GB formal database. A complete live Oracle migration remains pending because the real Oracle service and credentials are not available.
 
 ## 10 Validation evidence
 
@@ -178,8 +179,8 @@ The source snapshot and daily inventory logic were exercised against the isolate
 | Cloudflare proxy test | Passed |
 | Oracle table set compared with `origin/main` | 16 of 16 matched |
 | Oracle sensitive-file review | No Wallet, password file, cache or virtual environment committed |
-| B source snapshot | 29,605,888-byte snapshot passed quick check |
-| B persistent restart check | 7 of 7 objects present and hash-matched |
+| B source snapshot | 9,437,163,520-byte formal snapshot passed quick check |
+| B persistent restart check | 3 of 3 formal objects present and hash-matched |
 | A report visual QA | 10 pages inspected; no clipping or overlap |
 
 ## 11 Current boundaries
