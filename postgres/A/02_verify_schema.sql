@@ -1,10 +1,9 @@
 -- Verify the MetroFlow 23-table PostgreSQL schema.
 
 SELECT count(*) AS expected_23_tables
-FROM information_schema.tables
-WHERE table_schema = 'public'
-  AND table_type = 'BASE TABLE'
-  AND table_name IN (
+FROM pg_catalog.pg_tables
+WHERE schemaname = 'public'
+  AND tablename IN (
       'station', 'metro_line', 'station_line', 'edge', 'alias', 'calendar',
       'batch', 'batch_day', 'import_scope', 'import_audit',
       'station_flow', 'station_daily', 'od_flow', 'od_daily', 'peak_daily',
@@ -22,12 +21,11 @@ GROUP BY con.contype
 ORDER BY con.contype;
 
 SELECT count(*) AS expected_22_secondary_indexes
-FROM pg_indexes
+FROM pg_catalog.pg_indexes
 WHERE schemaname = 'public'
   AND indexname LIKE 'idx_%';
 
-SELECT table_name
-FROM information_schema.tables
-WHERE table_schema = 'public'
-  AND table_type = 'BASE TABLE'
-ORDER BY table_name;
+SELECT tablename
+FROM pg_catalog.pg_tables
+WHERE schemaname = 'public'
+ORDER BY tablename;

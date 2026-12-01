@@ -150,22 +150,20 @@ git diff --stat origin/main..origin/wm
 
 第一条命令列出新增、修改、移动和删除的文件；第二条命令显示每个文件的增删行数。
 
-## 后续新增：Oracle A 阶段
+## 后续新增：PostgreSQL A 阶段
 
-2026-11-30 完成独立于 Member B 数据迁移工作的 Oracle A 阶段交付。该阶段严格使用当前应用的
-`schema.sql` 作为 23 表基线：
+2026-12-01 完成独立于 Member B 数据迁移工作的 PostgreSQL A 阶段交付。该阶段严格使用当前应用的
+`schema.sql` 作为 23 表基线，目标数据库为阿里云 RDS PostgreSQL：
 
-- `oracle/A/00_create_app_user.sql`：非 DBA 项目用户和受限 Profile。
-- `oracle/A/01_schema.sql`：23 张表、23 个主键、31 个外键、3 个唯一约束和 37 个 CHECK 约束。
-- `oracle/A/02_sequences_triggers.sql`：5 个主键序列和 5 个 ID 触发器。
-- `oracle/A/03_indexes.sql`：22 个二级索引。
-- `oracle/A/04_verify_schema.sql`：Oracle 结构验证。
-- `oracle/A/05_sync_sequences.sql`：数据迁移后同步显式 ID。
-- `oracle/A/connection_check.py`：无明文凭据输出的安全连接检查。
-- `oracle/A/smoke_test.py`：23 表闭合样本和约束失败测试。
-- `oracle/A/DATA_DICTIONARY.md`：Oracle 字段、类型、约束和接口约定。
-- `oracle/A/VALIDATION_REPORT.md`：本地验证与真实 Oracle 未验证项。
-- `tests/test_oracle_schema_contract.py`：Oracle 文件清单、表、索引和权限静态契约测试。
+- `postgres/A/01_schema.sql`：23 张表、23 个主键、31 个外键、3 个唯一约束、37 个 CHECK 和 22 个二级索引。
+- `postgres/A/02_verify_schema.sql`：通过 `pg_catalog` 验证表、约束和索引。
+- `postgres/A/03_sync_sequences.sql`：数据迁移后同步 6 个显式 ID 序列。
+- `postgres/A/install.py`：交互式读取连接信息并执行建表脚本。
+- `postgres/A/install.bat`：Windows 一键安装入口。
+- `postgres/A/DATA_DICTIONARY.md`：PostgreSQL 字段、类型、约束和关系说明。
+- `postgres/A/VALIDATION_REPORT.md`：静态验证结果和真实 RDS 待验收项。
+- `postgres/A/README.md`：A 阶段执行说明和结构摘要。
+- `tests/test_postgres_schema_contract.py`：PostgreSQL 文件、表、约束、索引和权限静态契约测试。
 
-现有 `docs/database_er.mmd` 已覆盖 23 个实体和 31 条关系，与当前应用结构一致。Oracle 转换只调整
-物理类型、标识符和约束实现，不改变实体关系，因此无需新增重复 ER 文件。
+现有 `docs/database_er.mmd` 已覆盖 23 个实体和 31 条关系，与当前应用的 PostgreSQL 结构一致。
+物理类型变化不改变实体关系，因此无需新增重复 ER 文件。
