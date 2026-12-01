@@ -1,12 +1,12 @@
 # MetroFlow 代码文件与仓库改动说明
 
-本文档说明当前 MetroFlow 项目包含哪些代码和文件、完成了哪些功能，以及当前 `wm` 分支相对原始 `huqi523-boop/metroflow` 仓库做了哪些修改。
+前半部分记录 `mky` 分支早期应用改动及当时的验证。文末记录 Member A、Member B 的 PostgreSQL 交付和 Mu Kaiyuan 本次整合。
 
-## 对比基线
+## 早期应用版本的对比基线
 
 - 原仓库及基线分支：`huqi523-boop/metroflow` 的 `main`
 - 原仓库基线提交：`d58a94e Initial commit: MetroFlow Shanghai metro platform`
-- 改动目标分支：同一仓库的 `wm`
+- 改动目标分支：同一仓库的 `mky`
 - 原仓库文件数：29
 - 当前分支原有文件数：43
 - 原仓库与当前分支的内容差异：28 个路径
@@ -126,7 +126,7 @@ Git 分支是在原仓库内容之上增加提交，不会把未修改文件复�
 
 重新下载仓库后可直接运行源码，默认会在 `instance/` 中创建演示数据库。正式数据没有上传，因此演示数据范围与本地正式库不同。
 
-## 验证结果
+## 早期应用版本的验证结果
 
 ```powershell
 python -B -m unittest discover -s tests -v
@@ -143,27 +143,34 @@ node cloudflare/test.mjs
 克隆仓库后可以运行：
 
 ```powershell
-git checkout wm
-git diff --name-status origin/main..origin/wm
-git diff --stat origin/main..origin/wm
+git checkout mky
+git diff --name-status origin/main..origin/mky
+git diff --stat origin/main..origin/mky
 ```
 
 第一条命令列出新增、修改、移动和删除的文件；第二条命令显示每个文件的增删行数。
 
-## 后续新增：PostgreSQL A 阶段
 
-2026-12-01 完成独立于 Member B 数据迁移工作的 PostgreSQL A 阶段交付。该阶段严格使用当前应用的
-`schema.sql` 作为 23 表基线，目标数据库为阿里云 RDS PostgreSQL：
+## PostgreSQL A、B 交付与本次整合
 
-- `postgres/A/01_schema.sql`：23 张表、23 个主键、31 个外键、3 个唯一约束、37 个 CHECK 和 22 个二级索引。
-- `postgres/A/02_verify_schema.sql`：通过 `pg_catalog` 验证表、约束和索引。
-- `postgres/A/03_sync_sequences.sql`：数据迁移后同步 6 个显式 ID 序列。
-- `postgres/A/install.py`：交互式读取连接信息并执行建表脚本。
-- `postgres/A/install.bat`：Windows 一键安装入口。
-- `postgres/A/DATA_DICTIONARY.md`：PostgreSQL 字段、类型、约束和关系说明。
-- `postgres/A/VALIDATION_REPORT.md`：静态验证结果和真实 RDS 待验收项。
-- `postgres/A/README.md`：A 阶段执行说明和结构摘要。
-- `tests/test_postgres_schema_contract.py`：PostgreSQL 文件、表、约束、索引和权限静态契约测试。
+2026-12-02，Mu Kaiyuan 在 `mky-ab-integration` 分支上整合了 Member A 的建库交付（来源 `A`，提交 `eb6ef99`）和 Member B 的迁移交付（来源 `B`，提交 `f3812b9`）。两部分使用同一份 23 表 SQLite 应用模式，目标为阿里云 RDS PostgreSQL。
 
-现有 `docs/database_er.mmd` 已覆盖 23 个实体和 31 条关系，与当前应用的 PostgreSQL 结构一致。
-物理类型变化不改变实体关系，因此无需新增重复 ER 文件。
+| 原交付 | 文件 | 用途 |
+| --- | --- | --- |
+| Member A | `postgres/A/01_schema.sql` | 建立 23 张表、23 个主键、31 个外键、3 个唯一约束、37 个 CHECK 和 22 个二级索引 |
+| Member A | `postgres/A/02_verify_schema.sql`、`03_sync_sequences.sql` | 查询系统目录核查结构。导入显式 ID 后校准 6 个自增序列 |
+| Member A | `postgres/A/install.py`、`install.bat`、`requirements.txt` | 连接目标实例、执行 DDL。提供 Windows 启动入口及驱动依赖 |
+| Member A | `postgres/A/README.md`、`DATA_DICTIONARY.md`、`VALIDATION_REPORT.md` | 建库操作、字段与约束、真实 RDS 验收记录。23 个实体和 31 条关系见 `docs/database_er.mmd` |
+| Member B | `postgres/B/cli.py` | 建立或复用一致性快照、转移 23 表、续跑、校准序列、对账并输出 JSON |
+| Member B | `postgres/B/schema_contract.py` | 定义表和字段映射、转换日期及时间、生成 PostgreSQL 插入及冲突更新语句 |
+| Member B | `postgres/B/file_store.py`、`verify_persistence.py` | 按摘要存储文件、原子更新清单、在独立进程中复核文件大小和摘要 |
+| Member B | `postgres/B/README.md`、`VALIDATION_REPORT.md`、`.env.example`、`requirements.txt` | 执行方法、历史源端快照与本地验证记录、环境变量及驱动依赖 |
+| 测试 | `tests/test_postgres_schema_contract.py`、`tests/test_migration_b.py` | 分别检查 A 的建库契约，以及 B 的映射、迁移顺序、数据核对和文件验证 |
+
+**Mu Kaiyuan 本次整合的改动**
+
+- 将两条分支的 PostgreSQL 文件与测试放在同一应用基线上。B 在迁移前逐项核对 23 张源业务表及其列。遇到未映射的表或字段会列出差异并停止，例如含 `cleaning_run` 的另一份快照。B 保留空会话用户 ID，时间戳统一转换为 UTC。
+- 在 B 的逐表、逐日对账基础上，增加按批次、日期和高峰时段的分组，核对版本日期映射及来源摘要。SQLite 和 PostgreSQL 分别核算每批、每日、每个有向站对的 OD 明细与日汇总，报告保留异常分区。
+- 文件阶段核对每个批次对应的原件以及持久清单。标识原件的文件名和实际内容均须匹配批次 SHA-256。缺失或损坏会阻断完整迁移。仅核对数据库或跳过序列同步时，报告标记 `partial_validation`。
+
+**验证记录的适用范围**　A 的报告记录了 2026-12-01 在真实 RDS 看到全部 23 张业务表。B 的报告记录了 9,437,163,520 字节的正式 SQLite 快照完成源端 dry-run，4 个持久文件在新进程中通过检查。正式 PostgreSQL 数据验收应查看本次迁移生成的目标端对账报告。[A 验证记录](../postgres/A/VALIDATION_REPORT.md) · [B 源端验证记录](../postgres/B/VALIDATION_REPORT.md) · [B 迁移和验收步骤](../postgres/B/README.md)

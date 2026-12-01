@@ -245,7 +245,7 @@ function renderODHeatmap(heatmap) {
     }
     const period = heatmap.periods[active];
     const key = hit.row * heatmap.stations.length + hit.col;
-    const trips = period.lookup?.[key] ?? 0;
+    const trips = period.lookup.get(key) ?? 0;
     tooltip.innerHTML = "<strong>" + esc(heatmap.stations[hit.row].name) + " → " +
       esc(heatmap.stations[hit.col].name) + "</strong><span>" + num(trips) + " 人次</span>";
     tooltip.hidden = false;
