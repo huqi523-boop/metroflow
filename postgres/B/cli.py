@@ -11,34 +11,49 @@ from pathlib import Path
 from typing import Any
 
 try:
-    import oracledb
+    import psycopg
+    from psycopg import sql
 except ImportError:
-    oracledb = None
+    psycopg = None
+    sql = None
 
-from oracle.A.connection_check import connect_options
-from oracle.B.file_store import PersistentFileStore, atomic_write_json, hash_file, utc_now
-from oracle.B.schema_contract import (
+from postgres.B.file_store import (
+    PersistentFileStore,
+    atomic_write_json,
+    hash_file,
+    utc_now,
+)
+from postgres.B.schema_contract import (
     TABLES,
     convert_table_row,
     insert_sql,
-    merge_sql,
     q,
     source_q,
     source_select,
     target_table,
+    upsert_sql,
     validate_source_columns,
 )
 
 
 ROOT = Path(__file__).resolve().parents[2]
+IDENTITY_COLUMNS = (
+    ("station", "id"),
+    ("metro_line", "id"),
+    ("batch", "id"),
+    ("release", "id"),
+    ("app_user", "id"),
+    ("network_log", "id"),
+)
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Migrate the 16-table MetroFlow repository baseline from SQLite to Oracle."
+        description="Migrate the 23-table MetroFlow SQLite snapshot to PostgreSQL."
     )
     parser.add_argument("--state-dir", type=Path, default=os.environ.get("METROFLOW_STATE"))
     parser.add_argument("--snapshot-dir", type=Path)
+    parser.add_argument("--snapshot-file", type=Path)
     parser.add_argument("--persistent-root", type=Path, default=os.environ.get("METROFLOW_PERSIST_ROOT"))
     parser.add_argument("--report-dir", type=Path)
     parser.add_argument("--report-source", type=Path, action="append", default=[])
@@ -52,7 +67,38 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def snapshot_database(source_database: Path, snapshot_dir: Path) -> tuple[Path, str, int]:
+def postgres_connect_options() -> dict[str, Any]:
+    dsn = os.environ.get("METROFLOW_PG_DSN")
+    if dsn:
+        return {"conninfo": dsn}
+
+    missing = [
+        name
+        for name in ("PGHOST", "PGDATABASE", "PGUSER")
+        if not os.environ.get(name)
+    ]
+    if missing:
+        raise RuntimeError(
+            "Missing PostgreSQL environment variables: " + ", ".join(missing)
+        )
+
+    options: dict[str, Any] = {
+        "host": os.environ["PGHOST"],
+        "port": int(os.environ.get("PGPORT", "5432")),
+        "dbname": os.environ["PGDATABASE"],
+        "user": os.environ["PGUSER"],
+        "sslmode": os.environ.get("PGSSLMODE", "prefer"),
+        "connect_timeout": 15,
+        "application_name": "metroflow_b_migration",
+    }
+    if os.environ.get("PGPASSWORD"):
+        options["password"] = os.environ["PGPASSWORD"]
+    return options
+
+
+def snapshot_database(
+    source_database: Path, snapshot_dir: Path
+) -> tuple[Path, str, int]:
     if not source_database.is_file():
         raise FileNotFoundError(source_database)
     snapshot_dir.mkdir(parents=True, exist_ok=True)
@@ -63,10 +109,12 @@ def snapshot_database(source_database: Path, snapshot_dir: Path) -> tuple[Path, 
             f"Insufficient snapshot disk space: required={required}, available={free}"
         )
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    snapshot = snapshot_dir / f"metroflow-pre-oracle-{stamp}.sqlite3"
+    snapshot = snapshot_dir / f"metroflow-pre-postgres-{stamp}.sqlite3"
     if snapshot.exists():
         raise FileExistsError(snapshot)
-    source = sqlite3.connect(f"{source_database.resolve().as_uri()}?mode=ro", uri=True)
+    source = sqlite3.connect(
+        f"{source_database.resolve().as_uri()}?mode=ro", uri=True
+    )
     destination = sqlite3.connect(snapshot)
     try:
         source.backup(destination)
@@ -80,43 +128,77 @@ def snapshot_database(source_database: Path, snapshot_dir: Path) -> tuple[Path, 
     return snapshot, hash_file(snapshot), snapshot.stat().st_size
 
 
-def source_counts(connection: sqlite3.Connection, include_sessions: bool) -> dict[str, int]:
+def resolve_snapshot(
+    args: argparse.Namespace, state_dir: Path, snapshot_dir: Path
+) -> tuple[Path, str, int]:
+    if args.snapshot_file:
+        snapshot = args.snapshot_file.resolve()
+        if not snapshot.is_file():
+            raise FileNotFoundError(snapshot)
+        return snapshot, hash_file(snapshot), snapshot.stat().st_size
+
+    if args.resume:
+        candidates = sorted(
+            snapshot_dir.glob("metroflow-pre-postgres-*.sqlite3"),
+            key=lambda path: path.stat().st_mtime,
+            reverse=True,
+        )
+        if candidates:
+            snapshot = candidates[0].resolve()
+            return snapshot, hash_file(snapshot), snapshot.stat().st_size
+
+    return snapshot_database(state_dir / "metroflow.sqlite3", snapshot_dir)
+
+
+def source_counts(
+    connection: sqlite3.Connection, include_sessions: bool
+) -> dict[str, int]:
     counts = {}
     for spec in TABLES:
         if spec.source == "session" and not include_sessions:
             counts[spec.target] = 0
             continue
-        counts[spec.target] = connection.execute(
-            f"SELECT COUNT(*) FROM {source_q(spec.source)}"
-        ).fetchone()[0]
+        counts[spec.target] = int(
+            connection.execute(
+                f"SELECT COUNT(*) FROM {source_q(spec.source)}"
+            ).fetchone()[0]
+        )
     return counts
 
 
 def session_source_rows(connection: sqlite3.Connection) -> int:
-    return int(connection.execute("SELECT COUNT(*) FROM \"session\"").fetchone()[0])
+    return int(
+        connection.execute('SELECT COUNT(*) FROM "session"').fetchone()[0]
+    )
 
 
-def daily_source_counts(connection: sqlite3.Connection) -> dict[str, list[dict[str, Any]]]:
+def day_iso(value: Any) -> str:
+    if isinstance(value, datetime):
+        return value.date().isoformat()
+    if isinstance(value, date):
+        return value.isoformat()
+    return str(value)
+
+
+def daily_source_counts(
+    connection: sqlite3.Connection,
+) -> dict[str, list[dict[str, Any]]]:
     result = {}
     for spec in TABLES:
         if not spec.day_column:
             continue
-        expressions = ["COUNT(*) AS ROW_COUNT"]
+        expressions = ["COUNT(*) AS row_count"]
         for name, expression in spec.day_metrics:
-            if name == "row_count":
-                continue
-            expressions.append(f"COALESCE({expression}, 0) AS {name.upper()}")
+            if name != "row_count":
+                expressions.append(f"COALESCE({expression}, 0) AS {name}")
         query = (
-            f"SELECT {source_q(spec.day_column)} AS DAY, {', '.join(expressions)} "
+            f"SELECT {source_q(spec.day_column)} AS day, {', '.join(expressions)} "
             f"FROM {source_q(spec.source)} GROUP BY {source_q(spec.day_column)} "
             f"ORDER BY {source_q(spec.day_column)}"
         )
         rows = []
         for row in connection.execute(query):
-            values = {
-                "day": str(row[0]),
-                "row_count": int(row[1]),
-            }
+            values = {"day": day_iso(row[0]), "row_count": int(row[1])}
             for index, (name, _) in enumerate(spec.day_metrics[1:], 2):
                 values[name] = int(row[index])
             rows.append(values)
@@ -129,9 +211,13 @@ def default_reports(state_dir: Path, extra: list[Path]) -> list[Path]:
     for directory in (state_dir, state_dir / "reports"):
         if directory.exists():
             candidates.extend(
-                path for path in directory.rglob("*")
+                path
+                for path in directory.rglob("*")
                 if path.is_file()
-                and any(token in path.name.lower() for token in ("report", "quality", "cleaning", "verification"))
+                and any(
+                    token in path.name.lower()
+                    for token in ("report", "quality", "cleaning", "verification")
+                )
             )
     candidates.extend(extra)
     return sorted({path.resolve() for path in candidates if path.is_file()})
@@ -152,8 +238,14 @@ def persist_files(
 ) -> dict[str, Any]:
     store = PersistentFileStore(persistent_root)
     source_dir = state_dir / "sources"
-    source_files = sorted(path for path in source_dir.rglob("*") if path.is_file()) if source_dir.exists() else []
-    inventory = [(path, "source") for path in source_files] + [(path, "report") for path in reports]
+    source_files = (
+        sorted(path for path in source_dir.rglob("*") if path.is_file())
+        if source_dir.exists()
+        else []
+    )
+    inventory = [(path, "source") for path in source_files] + [
+        (path, "report") for path in reports
+    ]
     required = sum(path.stat().st_size for path, _ in inventory)
     free = store.disk_free_bytes()
     if free < required * 1.05:
@@ -183,7 +275,7 @@ def persist_files(
     }
 
 
-def oracle_counts(connection) -> dict[str, int]:
+def target_counts(connection) -> dict[str, int]:
     result = {}
     with connection.cursor() as cursor:
         for spec in TABLES:
@@ -194,70 +286,66 @@ def oracle_counts(connection) -> dict[str, int]:
 
 def migrate_table(
     source_db: sqlite3.Connection,
-    oracle_connection,
+    target_connection,
     spec,
     batch_size: int,
     resume: bool,
 ) -> dict[str, Any]:
-    source_count = source_db.execute(
-        f"SELECT COUNT(*) FROM {source_q(spec.source)}"
-    ).fetchone()[0]
-    sql = merge_sql(spec) if resume else insert_sql(spec)
+    source_count = int(
+        source_db.execute(
+            f"SELECT COUNT(*) FROM {source_q(spec.source)}"
+        ).fetchone()[0]
+    )
+    statement = upsert_sql(spec) if resume else insert_sql(spec)
     processed = 0
     reader = source_db.execute(source_select(spec))
-    with oracle_connection.cursor() as cursor:
+    with target_connection.cursor() as cursor:
         while True:
             rows = reader.fetchmany(batch_size)
             if not rows:
                 break
             converted = [
-                convert_table_row(spec, dict(zip(spec.source_column_names, row)))
+                convert_table_row(
+                    spec, dict(zip(spec.source_column_names, row))
+                )
                 for row in rows
             ]
-            cursor.executemany(sql, converted)
+            cursor.executemany(statement, converted)
             processed += len(converted)
             print(f"{spec.target}: {processed}/{source_count}", file=sys.stderr)
-        oracle_connection.commit()
         cursor.execute(f"SELECT COUNT(*) FROM {target_table(spec)}")
         target_count = int(cursor.fetchone()[0])
+    target_connection.commit()
     return {
         "table": spec.target,
-        "source_rows": int(source_count),
+        "source_rows": source_count,
         "migrated_rows": processed,
         "target_rows": target_count,
         "passed": processed == source_count == target_count,
     }
 
 
-def oracle_daily_counts(connection) -> dict[str, list[dict[str, Any]]]:
+def target_daily_counts(connection) -> dict[str, list[dict[str, Any]]]:
     result = {}
     with connection.cursor() as cursor:
         for spec in TABLES:
             if not spec.day_column:
                 continue
-            expressions = ["COUNT(*) AS ROW_COUNT"]
+            expressions = ["COUNT(*) AS row_count"]
             for name, expression in spec.day_metrics:
                 if name != "row_count":
-                    expressions.append(f"NVL({expression}, 0) AS {name.upper()}")
+                    expressions.append(
+                        f"COALESCE({expression}, 0) AS {name}"
+                    )
             query = (
-                f"SELECT {q(spec.day_column)} AS DAY, {', '.join(expressions)} "
+                f"SELECT {q(spec.day_column)} AS day, {', '.join(expressions)} "
                 f"FROM {target_table(spec)} GROUP BY {q(spec.day_column)} "
                 f"ORDER BY {q(spec.day_column)}"
             )
             cursor.execute(query)
             rows = []
             for row in cursor.fetchall():
-                day_value = row[0]
-                values = {
-                    "day": (
-                        day_value.date().isoformat()
-                        if isinstance(day_value, datetime)
-                        else day_value.isoformat()
-                        if isinstance(day_value, date)
-                        else str(day_value)
-                    ),
-                    "row_count": int(row[1]),
-                }
+                values = {"day": day_iso(row[0]), "row_count": int(row[1])}
                 for index, (name, _) in enumerate(spec.day_metrics[1:], 2):
                     values[name] = int(row[index])
                 rows.append(values)
@@ -266,46 +354,43 @@ def oracle_daily_counts(connection) -> dict[str, list[dict[str, Any]]]:
 
 
 def sync_sequences(connection) -> None:
-    block = """
-    DECLARE
-        PROCEDURE SYNC_SEQUENCE(P_SEQUENCE VARCHAR2, P_TABLE VARCHAR2, P_COLUMN VARCHAR2) IS
-            V_MAX NUMBER;
-            V_NEXT NUMBER;
-        BEGIN
-            EXECUTE IMMEDIATE 'SELECT NVL(MAX(' || DBMS_ASSERT.SIMPLE_SQL_NAME(P_COLUMN) ||
-                              '), 0) FROM ' || DBMS_ASSERT.SIMPLE_SQL_NAME(P_TABLE) INTO V_MAX;
-            LOOP
-                EXECUTE IMMEDIATE 'SELECT ' || DBMS_ASSERT.SIMPLE_SQL_NAME(P_SEQUENCE) ||
-                                  '.NEXTVAL FROM DUAL' INTO V_NEXT;
-                EXIT WHEN V_NEXT > V_MAX;
-            END LOOP;
-        END;
-    BEGIN
-        SYNC_SEQUENCE('SEQ_STATION', 'STATION', 'ID');
-        SYNC_SEQUENCE('SEQ_BATCH', 'BATCH', 'ID');
-        SYNC_SEQUENCE('SEQ_RELEASE', 'RELEASE', 'ID');
-        SYNC_SEQUENCE('SEQ_NETWORK_LOG', 'NETWORK_LOG', 'ID');
-    END;
-    """
     with connection.cursor() as cursor:
-        cursor.execute(block)
+        for table_name, column_name in IDENTITY_COLUMNS:
+            statement = sql.SQL(
+                """
+                SELECT setval(
+                    pg_get_serial_sequence(%s, %s),
+                    COALESCE((SELECT max(id) FROM {}), 1),
+                    EXISTS(SELECT 1 FROM {})
+                )
+                """
+            ).format(
+                sql.Identifier(table_name),
+                sql.Identifier(table_name),
+            )
+            cursor.execute(statement, (table_name, column_name))
     connection.commit()
 
 
 def compare_daily(source: dict, target: dict) -> list[dict[str, Any]]:
     results = []
-    for table, source_days in source.items():
-        target_days = {row["day"]: row for row in target.get(table, [])}
-        for source_row in source_days:
-            target_row = target_days.get(source_row["day"])
-            passed = target_row == source_row
-            results.append({
-                "table": table,
-                "day": source_row["day"],
-                "source": source_row,
-                "target": target_row,
-                "passed": passed,
-            })
+    for table, source_rows in source.items():
+        source_days = {row["day"]: row for row in source_rows}
+        target_days = {
+            row["day"]: row for row in target.get(table, [])
+        }
+        for day in sorted(set(source_days) | set(target_days)):
+            source_row = source_days.get(day)
+            target_row = target_days.get(day)
+            results.append(
+                {
+                    "table": table,
+                    "day": day,
+                    "source": source_row,
+                    "target": target_row,
+                    "passed": source_row == target_row,
+                }
+            )
     return results
 
 
@@ -316,13 +401,21 @@ def write_report(report_dir: Path, report: dict[str, Any]) -> Path:
     return path
 
 
+def write_checkpoint(report_dir: Path, report: dict[str, Any]) -> Path:
+    path = report_dir / "migration-checkpoint.json"
+    atomic_write_json(path, report)
+    return path
+
+
 def main() -> int:
     args = parse_args()
     if not args.state_dir:
         raise SystemExit("--state-dir or METROFLOW_STATE is required")
     state_dir = args.state_dir.resolve()
     snapshot_dir = (args.snapshot_dir or state_dir.parent / "backups").resolve()
-    report_dir = (args.report_dir or state_dir.parent / "exports" / "migration").resolve()
+    report_dir = (
+        args.report_dir or state_dir.parent / "exports" / "migration"
+    ).resolve()
     if args.batch_size < 1:
         raise SystemExit("--batch-size must be positive")
 
@@ -330,14 +423,16 @@ def main() -> int:
         "status": "running",
         "started_at": utc_now(),
         "source_state": str(state_dir),
-        "oracle_baseline_tables": [spec.target for spec in TABLES],
-        "session_policy": "included" if args.include_sessions else "skipped_active_sessions",
+        "postgres_target_tables": [spec.target for spec in TABLES],
+        "session_policy": (
+            "included" if args.include_sessions else "skipped_active_sessions"
+        ),
+        "completed_tables": [],
     }
-    snapshot = None
     source = None
     try:
-        snapshot, snapshot_hash, snapshot_size = snapshot_database(
-            state_dir / "metroflow.sqlite3", snapshot_dir
+        snapshot, snapshot_hash, snapshot_size = resolve_snapshot(
+            args, state_dir, snapshot_dir
         )
         report["snapshot"] = {
             "path": str(snapshot),
@@ -364,7 +459,9 @@ def main() -> int:
 
         if not args.skip_files or args.files_only:
             if not args.persistent_root:
-                raise RuntimeError("--persistent-root or METROFLOW_PERSIST_ROOT is required")
+                raise RuntimeError(
+                    "--persistent-root or METROFLOW_PERSIST_ROOT is required"
+                )
             reports = default_reports(state_dir, args.report_source)
             report["file_persistence"] = persist_files(
                 state_dir,
@@ -374,53 +471,76 @@ def main() -> int:
             )
             if args.files_only:
                 file_status = report["file_persistence"]["verification"]["status"]
-                report["status"] = "files_persisted" if file_status == "ok" else "file_verification_failed"
+                report["status"] = (
+                    "files_persisted"
+                    if file_status == "ok"
+                    else "file_verification_failed"
+                )
                 report["completed_at"] = utc_now()
                 path = write_report(report_dir, report)
                 print(path)
                 return 0 if file_status == "ok" else 1
 
-        if oracledb is None:
-            raise RuntimeError("python-oracledb is not installed")
+        if psycopg is None:
+            raise RuntimeError("psycopg is not installed")
 
-        with oracledb.connect(**connect_options()) as connection:
-            existing = oracle_counts(connection)
-            nonempty = {name: count for name, count in existing.items() if count}
+        with psycopg.connect(**postgres_connect_options()) as connection:
+            existing = target_counts(connection)
+            nonempty = {
+                name: count for name, count in existing.items() if count
+            }
             if nonempty and not args.resume:
                 raise RuntimeError(
-                    "Target tables are not empty; use --resume to merge idempotently: "
+                    "Target tables are not empty; use --resume to merge "
+                    "idempotently: "
                     + json.dumps(nonempty)
                 )
+
             table_results = []
             for spec in TABLES:
                 if spec.source == "session" and not args.include_sessions:
-                    table_results.append({
+                    result = {
                         "table": spec.target,
                         "source_rows": counts[spec.target],
                         "migrated_rows": 0,
                         "target_rows": int(existing[spec.target]),
                         "passed": int(existing[spec.target]) == 0,
                         "policy": "skipped_active_sessions",
-                    })
-                    continue
-                table_results.append(
-                    migrate_table(source, connection, spec, args.batch_size, args.resume)
-                )
+                    }
+                else:
+                    result = migrate_table(
+                        source,
+                        connection,
+                        spec,
+                        args.batch_size,
+                        args.resume,
+                    )
+                table_results.append(result)
+                report["completed_tables"].append(spec.target)
+                report["table_reconciliation"] = table_results
+                write_checkpoint(report_dir, report)
+
             if not args.no_sequence_sync:
                 sync_sequences(connection)
-            target_daily = oracle_daily_counts(connection)
+            target_daily = target_daily_counts(connection)
             daily_results = compare_daily(daily, target_daily)
             report["table_reconciliation"] = table_results
             report["daily_reconciliation"] = daily_results
-            report["all_table_counts_match"] = all(item["passed"] for item in table_results)
-            report["all_daily_totals_match"] = all(item["passed"] for item in daily_results)
+            report["all_table_counts_match"] = all(
+                item["passed"] for item in table_results
+            )
+            report["all_daily_totals_match"] = all(
+                item["passed"] for item in daily_results
+            )
             report["status"] = (
                 "passed"
-                if report["all_table_counts_match"] and report["all_daily_totals_match"]
+                if report["all_table_counts_match"]
+                and report["all_daily_totals_match"]
                 else "failed_reconciliation"
             )
             report["completed_at"] = utc_now()
             path = write_report(report_dir, report)
+            write_checkpoint(report_dir, report)
             print(path)
             return 0 if report["status"] == "passed" else 1
     except Exception as error:
@@ -428,6 +548,7 @@ def main() -> int:
         report["error"] = f"{type(error).__name__}: {error}"
         report["completed_at"] = utc_now()
         path = write_report(report_dir, report)
+        write_checkpoint(report_dir, report)
         print(f"Migration failed; report: {path}", file=sys.stderr)
         raise
     finally:

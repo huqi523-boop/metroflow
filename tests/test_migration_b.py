@@ -5,59 +5,67 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from oracle.B.file_store import PersistentFileStore
-from oracle.B.schema_contract import (
+from postgres.B.file_store import PersistentFileStore
+from postgres.B.schema_contract import (
     TABLES,
     convert_table_row,
     insert_sql,
-    merge_sql,
+    upsert_sql,
     validate_source_columns,
 )
 
 
-BASELINE_SCHEMA = """
-CREATE TABLE station(id INTEGER PRIMARY KEY, name TEXT, lon REAL, lat REAL);
-CREATE TABLE edge(a INTEGER, b INTEGER, PRIMARY KEY(a,b));
-CREATE TABLE alias(code TEXT PRIMARY KEY, station_id INTEGER);
-CREATE TABLE calendar(day TEXT PRIMARY KEY, workday INTEGER);
-CREATE TABLE batch(id INTEGER PRIMARY KEY, kind TEXT, filename TEXT, source TEXT, sha256 TEXT,
-                   demo INTEGER, status TEXT, rows INTEGER, errors INTEGER, issues TEXT, created TEXT);
-CREATE TABLE batch_day(batch INTEGER, day TEXT, rows INTEGER, PRIMARY KEY(batch,day));
-CREATE TABLE import_scope(batch INTEGER PRIMARY KEY, start TEXT, end TEXT);
-CREATE TABLE import_audit(batch INTEGER PRIMARY KEY, source_rows INTEGER, stored_rows INTEGER,
-                          source_total INTEGER, stored_total INTEGER);
-CREATE TABLE station_flow(batch INTEGER, day TEXT, minute INTEGER, station_id INTEGER,
-                          entries INTEGER, exits INTEGER,
-                          PRIMARY KEY(batch,day,minute,station_id));
-CREATE TABLE od_flow(batch INTEGER, day TEXT, minute INTEGER, origin INTEGER, destination INTEGER,
-                     trips INTEGER, PRIMARY KEY(batch,day,minute,origin,destination));
-CREATE TABLE od_daily(batch INTEGER, day TEXT, origin INTEGER, destination INTEGER, trips INTEGER,
-                      PRIMARY KEY(batch,day,origin,destination));
-CREATE TABLE release(id INTEGER PRIMARY KEY, label TEXT, demo INTEGER, created TEXT);
-CREATE TABLE release_day(release_id INTEGER, kind TEXT, day TEXT, batch INTEGER,
-                         PRIMARY KEY(release_id,kind,day));
-CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT);
-CREATE TABLE session(token TEXT PRIMARY KEY, expires INTEGER);
-CREATE TABLE network_log(id INTEGER PRIMARY KEY, detail TEXT, created TEXT);
-"""
+ROOT = Path(__file__).resolve().parents[1]
 
 
 class MigrationContractTests(unittest.TestCase):
     def test_source_contract_and_daily_metrics(self):
-        with tempfile.TemporaryDirectory() as temp:
-            db = sqlite3.connect(Path(temp) / "source.sqlite3")
-            db.executescript(BASELINE_SCHEMA)
-            validate_source_columns(db)
-            self.assertEqual(len(TABLES), 16)
-            daily_tables = {spec.target for spec in TABLES if spec.day_column}
-            self.assertEqual(
-                daily_tables,
-                {"CALENDAR", "BATCH_DAY", "STATION_FLOW", "OD_FLOW", "OD_DAILY", "RELEASE_DAY"},
+        db = sqlite3.connect(":memory:")
+        db.executescript((ROOT / "schema.sql").read_text(encoding="utf-8"))
+        validate_source_columns(db)
+        self.assertEqual(len(TABLES), 23)
+        source_tables = {
+            row[0]
+            for row in db.execute(
+                "SELECT name FROM sqlite_master "
+                "WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
             )
-            db.close()
+        }
+        self.assertEqual({spec.source for spec in TABLES}, source_tables)
+        self.assertEqual(
+            {spec.target for spec in TABLES},
+            {name.lower() for name in source_tables},
+        )
+        daily_tables = {
+            spec.target for spec in TABLES if spec.day_column
+        }
+        self.assertEqual(
+            daily_tables,
+            {
+                "calendar",
+                "batch_day",
+                "station_flow",
+                "station_daily",
+                "od_flow",
+                "od_daily",
+                "peak_daily",
+                "release_day",
+            },
+        )
+        db.close()
+
+    def test_parent_before_child_order(self):
+        order = [spec.target for spec in TABLES]
+        self.assertLess(order.index("station"), order.index("edge"))
+        self.assertLess(order.index("station"), order.index("station_flow"))
+        self.assertLess(order.index("batch"), order.index("batch_day"))
+        self.assertLess(order.index("batch_day"), order.index("od_flow"))
+        self.assertLess(order.index("app_user"), order.index("session"))
 
     def test_date_and_null_boundary_conversion(self):
-        spec = next(item for item in TABLES if item.target == "IMPORT_SCOPE")
+        spec = next(
+            item for item in TABLES if item.target == "import_scope"
+        )
         converted = convert_table_row(
             spec,
             {"batch": 1, "start": "", "end": "2017-08-31"},
@@ -66,27 +74,39 @@ class MigrationContractTests(unittest.TestCase):
         self.assertIsNone(converted[1])
         self.assertEqual(converted[2].isoformat(), "2017-08-31")
 
-    def test_merge_sql_keeps_reserved_column_names(self):
-        batch = next(item for item in TABLES if item.target == "BATCH")
-        session = next(item for item in TABLES if item.target == "SESSION")
-        self.assertIn('"ROWS"', insert_sql(batch))
-        self.assertIn('MERGE INTO BATCH', merge_sql(batch))
-        self.assertIn('MERGE INTO "SESSION"', merge_sql(session))
+    def test_postgres_statements_quote_reserved_names(self):
+        batch = next(item for item in TABLES if item.target == "batch")
+        session = next(item for item in TABLES if item.target == "session")
+        self.assertIn('"rows"', insert_sql(batch))
+        self.assertIn("ON CONFLICT", upsert_sql(batch))
+        self.assertIn('INTO "session"', upsert_sql(session))
+        self.assertIn("%s", insert_sql(batch))
+        self.assertNotIn(":1", insert_sql(batch))
 
     def test_persistent_store_survives_recreation(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             source = root / "upload.csv"
-            source.write_text("date,station,entries\n2017-05-01,1,10\n", encoding="utf-8")
+            source.write_text(
+                "date,station,entries\n2017-05-01,1,10\n",
+                encoding="utf-8",
+            )
             store = PersistentFileStore(root / "durable")
-            record = store.persist(source, "source", batch_ids=[7], source_root=root)
-            source.write_text("changed after persistence", encoding="utf-8")
+            record = store.persist(
+                source, "source", batch_ids=[7], source_root=root
+            )
+            source.write_text(
+                "changed after persistence", encoding="utf-8"
+            )
             reopened = PersistentFileStore(root / "durable")
             result = reopened.verify(check_hashes=True)
             self.assertEqual(result["status"], "ok")
             self.assertEqual(result["checked_files"], 1)
             object_path = reopened.root / record["relative_path"]
-            self.assertIn("2017-05-01", object_path.read_text(encoding="utf-8"))
+            self.assertIn(
+                "2017-05-01",
+                object_path.read_text(encoding="utf-8"),
+            )
 
 
 if __name__ == "__main__":

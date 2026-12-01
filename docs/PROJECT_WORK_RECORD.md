@@ -31,8 +31,8 @@ The baseline itself is retained so that changes can be reviewed, but baseline-on
 | 2026-11-28 | Access control | Added administrator, data operator and publication reviewer roles |
 | 2026-11-28 | Analysis documentation | Added performance, peak, heatmap and transfer documentation |
 | 2026-11-30 | Time filter | Restored the start and end time selectors to the visible second filter row |
-| 2026-11-30 | Oracle A | Added Oracle user, schema, constraint, index, connection and validation assets based on the 16-table main baseline |
-| 2026-11-30 | Oracle B | Added snapshot migration, table and daily reconciliation, content-addressed file persistence and restart verification |
+| 2026-12-01 | PostgreSQL A | Delivered the 23-table RDS PostgreSQL schema and report on the separate `wm` branch |
+| 2026-12-01 | PostgreSQL B | Added 23-table migration, 8-table daily reconciliation, content-addressed persistence and restart verification |
 
 ## 1 Query performance optimization
 
@@ -131,57 +131,48 @@ The baseline repository did not include the later integrated test and analysis d
 | `docs/HEATMAP.md` | Matrix and API documentation |
 | `docs/LINE_TRANSFER.md` | Historical line and route documentation |
 
-The complete current test suite contains 19 tests after adding Oracle schema contract checks.
+The complete current B branch contains the application integration tests and the PostgreSQL migration contract tests.
 
-## 8 Oracle A delivery
+## 8 A dependency
 
-The Oracle work is based on the repository main baseline's 16-table schema. It does not count the repository's later 23-table SQLite extensions because those extensions are not part of `origin/main`.
+Member A delivered the PostgreSQL user, 23-table schema, constraints, indexes,
+data dictionary and report independently on branch `wm`. The B branch does not
+copy or modify A files. B assumes the target `public` schema already exists and
+uses the same 23 entities and 31 relationships documented in the current ER model.
 
-| Added after main | Status |
-| --- | --- |
-| Non-DBA project-user and profile script | Prepared; live execution pending credentials |
-| 16-table Oracle DDL | Prepared and statically checked |
-| 16 primary keys, 17 foreign keys and 26 check constraints | Prepared and counted |
-| 13 secondary indexes | Prepared and counted |
-| 4 sequences and ID triggers | Prepared and counted |
-| Oracle connection checker | Prepared; driver import verified |
-| Constraint smoke test | Prepared; live Oracle execution pending |
-| Oracle data dictionary | Completed |
-| Oracle validation report | Completed |
+## 9 B PostgreSQL migration and persistent files
 
-The existing main ER diagram already represented the same 16 entities and 18 relationships, so no duplicate ER file was added.
-
-## 9 B data migration and persistent files
-
-Member B owns the migration and persistence implementation. It uses the same 16-table Oracle baseline and does not attempt to migrate the later SQLite-only extension tables.
+Member B owns the migration and persistence implementation. It maps all 23 tables
+from a consistent SQLite snapshot to PostgreSQL.
 
 | Added after main | Result |
 | --- | --- |
 | SQLite consistency snapshot | Backup API snapshot, quick check and SHA-256 recorded |
-| Table migration | 16 baseline tables mapped in parent-to-child order |
-| Recovery | Resume mode uses primary-key MERGE to avoid duplicate inserts |
+| Table migration | 23 PostgreSQL tables mapped in parent-to-child order |
+| Recovery | Resume mode uses primary-key upsert and a checkpoint after each table |
 | Session policy | Active login sessions skipped by default |
 | Table reconciliation | Source, inserted and target row counts compared |
-| Daily reconciliation | Six date-bearing tables compared by day and numeric totals |
+| Daily reconciliation | Eight date-bearing tables compared by day and numeric totals |
 | File persistence | SHA-256 object paths, atomic writes and JSON manifest |
 | Restart traceability | Separate-process verification checks object presence, size and hash |
 | Formal snapshot | 9,437,163,520-byte snapshot passed quick check |
-| Formal persistence | Two source files and one report persisted; restart verification checked all three |
+| Formal persistence | Two source files and two reports persisted; restart verification checked all four |
 
-The formal source snapshot and daily inventory logic were executed against the 9.4 GB formal database. A complete live Oracle migration remains pending because the real Oracle service and credentials are not available.
+The current formal snapshot dry-run validated all 23 source tables and 8 date
+aggregations across 123 days. The source has no active sessions and no application
+administrator rows. A complete live PostgreSQL import has not yet been claimed.
 
 ## 10 Validation evidence
 
 | Check | Result |
 | --- | --- |
-| Python integration, Oracle contract and B migration tests | 23 passed |
+| Python integration and PostgreSQL B migration tests | 19 passed |
 | JavaScript syntax | Passed |
 | Cloudflare proxy test | Passed |
-| Oracle table set compared with `origin/main` | 16 of 16 matched |
-| Oracle sensitive-file review | No Wallet, password file, cache or virtual environment committed |
+| B source contract | 23 of 23 tables and all required columns matched |
+| B daily coverage | 8 date tables, 123 days per table |
 | B source snapshot | 9,437,163,520-byte formal snapshot passed quick check |
-| B persistent restart check | 3 of 3 formal objects present and hash-matched |
-| A report visual QA | 10 pages inspected; no clipping or overlap |
+| B persistent restart check | 4 of 4 formal objects present and hash-matched |
 
 ## 11 Current boundaries
 
@@ -190,9 +181,9 @@ The record distinguishes implemented repository work from local runtime state an
 | Area | Current state |
 | --- | --- |
 | Post-main application features | Implemented in source and covered by the current test suite |
-| Oracle schema scripts | Committed on `mky`; live Oracle validation still requires credentials |
-| B data migration | Implementation and local validation complete; live Oracle migration pending credentials |
-| C Oracle runtime adapter | Not completed |
+| PostgreSQL A schema | Delivered separately on `wm`; 23 RDS tables observed |
+| B data migration | Implementation and formal source dry-run complete; live row import pending PostgreSQL credentials |
+| C PostgreSQL runtime adapter | Not completed |
 | D cloud deployment | Not completed |
 | E stable Cloudflare cutover | Not completed |
 | F final group report and video | A contribution report exists; group-wide assets remain outside this record |
