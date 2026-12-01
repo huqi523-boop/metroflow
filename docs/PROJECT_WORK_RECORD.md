@@ -162,6 +162,9 @@ The current formal snapshot dry-run validated all 23 source tables and 8 date
 aggregations across 123 days. The source has no active sessions and no application
 administrator rows. A complete live PostgreSQL import has not yet been claimed.
 
+A 7.4 MB one-day sample for 2017-05-04 passed SQLite quick and foreign-key checks,
+retained all 23 tables, and validated through the same B dry-run contract.
+
 ## 10 Validation evidence
 
 | Check | Result |

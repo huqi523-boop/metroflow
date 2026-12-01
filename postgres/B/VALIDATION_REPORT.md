@@ -61,6 +61,24 @@ calendar, batch_day, station_flow, station_daily,
 od_flow, od_daily, peak_daily, release_day
 ```
 
+### 2.1 单日小样本
+
+从正式快照生成 `2017-05-04` 的闭合小样本：
+
+| 项目 | 结果 |
+| --- | --- |
+| 样本大小 | 7,401,472 字节 |
+| 样本 SHA-256 | `a25453001fc1b3c92712fb194ca127852d31c85710778d2fb3498461e9f7e429` |
+| 源表结构 | 23/23 |
+| 外键检查 | `ok` |
+| 快速检查 | `ok` |
+| `station_flow` | 30,804 |
+| `od_flow` | 8,707 |
+| `station_daily` | 302 |
+| `od_daily` | 3,102 |
+| `peak_daily` | 1,981 |
+| dry-run 状态 | `source_snapshot_validated` |
+
 ## 3. 文件持久化
 
 正式持久目录的独立验证结果：
@@ -101,6 +119,8 @@ B 迁移模块：5/5 通过。
 - PostgreSQL `date`、`timestamptz` 和长文本绑定的真实 RDS 验证
 - PostgreSQL 目标端 23 表逐表对账
 - PostgreSQL 目标端 8 张日期表逐日对账
+
+小样本现在已具备真实目标端迁移入口 `postgres/B/run_sample.ps1`，但仍需数据库密码。
 
 因此正式迁移状态保持“代码与源端验证完成，目标写入待凭据”，不能标记为
 `passed`。

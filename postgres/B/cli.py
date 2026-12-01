@@ -64,6 +64,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--files-only", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--no-sequence-sync", action="store_true")
+    parser.add_argument("--reset-target", action="store_true")
     return parser.parse_args()
 
 
@@ -284,6 +285,25 @@ def target_counts(connection) -> dict[str, int]:
     return result
 
 
+def target_identity(connection) -> dict[str, Any]:
+    with connection.cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT current_database(),
+                   current_user,
+                   current_schema(),
+                   current_setting('server_version')
+            """
+        )
+        database, user, schema, version = cursor.fetchone()
+    return {
+        "database": database,
+        "user": user,
+        "schema": schema,
+        "server_version": version,
+    }
+
+
 def migrate_table(
     source_db: sqlite3.Connection,
     target_connection,
@@ -485,6 +505,19 @@ def main() -> int:
             raise RuntimeError("psycopg is not installed")
 
         with psycopg.connect(**postgres_connect_options()) as connection:
+            report["postgres_environment"] = target_identity(connection)
+            if args.reset_target:
+                with connection.cursor() as cursor:
+                    cursor.execute(
+                        sql.SQL("TRUNCATE TABLE {} RESTART IDENTITY CASCADE").format(
+                            sql.SQL(", ").join(
+                                sql.Identifier(spec.target) for spec in TABLES
+                            )
+                        )
+                    )
+                connection.commit()
+                report["target_reset"] = True
+            write_checkpoint(report_dir, report)
             existing = target_counts(connection)
             nonempty = {
                 name: count for name, count in existing.items() if count

@@ -34,6 +34,9 @@ release_day
 | `schema_contract.py` | 23 表列映射、类型转换和 PostgreSQL SQL |
 | `file_store.py` | 内容寻址文件持久化、SHA-256 和 manifest |
 | `verify_persistence.py` | 重启后验证文件存在、大小和摘要 |
+| `make_sample.py` | 生成单日、23 表闭合 SQLite 小样本 |
+| `run_sample.ps1` | 交互式连接 RDS 并迁移小样本 |
+| `run_latest76.ps1` | 清空目标后迁移最新 76 天窗口 |
 | `.env.example` | PostgreSQL 和持久目录变量模板 |
 | `requirements.txt` | `psycopg` 驱动 |
 
@@ -51,6 +54,50 @@ python -m postgres.B.cli --dry-run
 ```powershell
 python -m postgres.B.cli --dry-run --snapshot-file "D:\path\to\snapshot.sqlite3"
 ```
+
+### 小样本
+
+生成一天的小样本：
+
+```powershell
+python -m postgres.B.make_sample `
+  --source "D:\projects\5003\runtime\formal\metroflow.sqlite3" `
+  --output "D:\projects\5003\runtime\samples\metroflow-sample-2017-05-04.sqlite3" `
+  --day 2017-05-04 `
+  --force
+```
+
+小样本保留 23 表结构、全部基础维表、选中批次日、单日进出站和 OD 事实，
+并保留发布汇总表。生成后会执行 `quick_check` 和 `foreign_key_check`。
+
+交互式迁移小样本到 PostgreSQL：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File postgres\B\run_sample.ps1
+```
+
+脚本隐藏输入数据库密码，密码只存在于当前进程环境，不写入报告。
+
+最新 76 天窗口为：
+
+```text
+2017-06-17 through 2017-08-31
+```
+
+生成并迁移：
+
+```powershell
+python -m postgres.B.make_sample `
+  --source "D:\projects\5003\runtime\formal\metroflow.sqlite3" `
+  --output "D:\projects\5003\runtime\samples\metroflow-sample-latest76-2017-06-17-to-2017-08-31.sqlite3" `
+  --days 76 `
+  --end-day 2017-08-31 `
+  --force
+
+powershell -ExecutionPolicy Bypass -File postgres\B\run_latest76.ps1
+```
+
+`run_latest76.ps1` 要求手工输入 `RESET`，随后清空 23 张表并写入窗口快照。
 
 ## 2. 配置 PostgreSQL
 

@@ -1,5 +1,130 @@
 # MetroFlow 项目记忆
 
+## 0. 2026-12-02 当前权威状态
+
+本节优先于下方 2026-11-28 的历史应用记录。后续对话先核对本节，再读取实际文件。
+
+### 代码与 Git
+
+- 主工作区：`D:\projects\5003\metroflow-team`
+- 本地 B 分支：`mky`
+- GitHub 分支已改名为 `A` 和 `B`
+- B 当前上游：`origin/B`
+- B 已上传提交：`f3812b9 Complete PostgreSQL data migration and file persistence`
+- A 工作区：`D:\projects\5003\runtime\temp\oracle-a23-worktree`
+- A 分支：本地 `wm`，远端 `origin/A`
+- A 已上传提交：`eb6ef99 Record PostgreSQL RDS validation results`
+- A 和 B 必须独立提交，不得把 A DDL 复制到 B 分支
+
+### PostgreSQL 数据库
+
+- 平台：阿里云 RDS PostgreSQL
+- 实例规格：2 核 4GB
+- 存储：50GB
+- 数据库：`metroflow`
+- Schema：`public`
+- 用户：`metroflow_app`
+- 23 张表和全部约束、索引已经创建
+- DMS 当前默认 Schema 曾显示为 `information_schema`
+- 查询前应执行 `SET search_path TO public;`
+- 业务表位于 `metroflow.public`，不在 `information_schema`
+
+### 一天小样本
+
+- 日期：`2017-05-04`
+- 本地样本：`D:\projects\5003\runtime\samples\metroflow-sample-2017-05-04.sqlite3`
+- 样本大小：7,401,472 字节
+- 样本 SHA-256：`a25453001fc1b3c92712fb194ca127852d31c85710778d2fb3498461e9f7e429`
+- 外键检查：`ok`
+- 快速检查：`ok`
+- OD 明细：8,707 行
+- 进出站明细：30,804 行
+- 真实 PostgreSQL 小样本迁移报告：`status=passed`
+- 23 表对账和 8 张日期表对账全部通过
+- 小样本迁移报告：`D:\projects\5003\runtime\exports\migration-sample-target\migration-20261201T145050Z.json`
+- 用户随后明确要求删除小样本；数据库中是否已执行清空，对话中没有最终确认结果
+
+### 最新 76 天窗口
+
+- 日期范围：`2017-06-17` 至 `2017-08-31`
+- 快照路径：`D:\projects\5003\runtime\samples\metroflow-sample-latest76-2017-06-17-to-2017-08-31.sqlite3`
+- 快照大小：5,924,245,504 字节
+- 快照 SHA-256：`ee571af97ab929fc746218021370153c9e2a24499741bf83d57d405345ecc895`
+- 快照快速检查：`ok`
+- 快照外键检查：`ok`
+- B dry-run：`source_snapshot_validated`
+- 23 表字段契约通过
+- 8 张日期表各覆盖 76 天
+- `od_flow`：167,655,691 行
+- `station_flow`：2,341,104 行
+- `od_daily`：6,535,331 行
+- `peak_daily`：10,737,201 行
+- `batch_day`：152 行
+- `release_day`：152 行
+- 最新 76 天 PostgreSQL 目标迁移尚未看到最终 `status=passed`
+- 迁移入口：`postgres/B/run_latest76.ps1`
+- 该脚本要求输入 `RESET`，会先清空 23 表再导入
+
+### 正式数据与容量
+
+- 正式 SQLite：`D:\projects\5003\runtime\formal\metroflow.sqlite3`
+- 正式数据覆盖：2017-05-01 至 2017-08-31，共 123 个业务日期
+- `batch_day` 有 246 行，因为每天包含 station 和 od 两个批次
+- 完整 OD 明细：267,318,222 行
+- 完整进出站明细：3,788,892 行
+- 小样本 `od_flow total_size`：1856 kB
+- 按样本每行占用推算，完整 `od_flow` 约 54.3GiB，即约 58.3GB
+- 50GB 实例不足以安全迁移完整 123 天
+- 最新 76 天 `od_flow` 预计约 34.1GiB，50GB 实例仍接近上限
+- 全量建议至少 100GB 存储，最好 120GB 以上
+- 2 核 4GB 处理完整 OD 数据性能不足
+
+### 持久文件
+
+- 持久根目录：`D:\projects\5003\runtime\durable`
+- Manifest：`D:\projects\5003\runtime\durable\manifests\files.json`
+- 持久对象：4
+- 源文件：2
+- 报告：2
+- 总大小：12,319,975,747 字节
+- 重启后 SHA-256 验证：`status=ok`，`checked_files=4`，`errors=[]`
+
+### 当前 B 能力
+
+- SQLite 备份 API 一致性快照
+- 23 表父表到子表迁移
+- 按表单次提交和检查点
+- 中断后 `ON CONFLICT` 恢复
+- 8 张日期表逐日对账
+- 6 个 PostgreSQL identity 序列同步
+- 内容寻址文件持久化
+- 日期窗口样本生成
+- 可选 `--reset-target` 清空目标后迁移
+
+### 当前验证
+
+- B PostgreSQL 契约测试：6/6 通过
+- 完整项目回归：20/20 通过
+- 最新 76 天 dry-run：通过
+- 完整文件 SHA-256 验证：通过
+- A 报告视觉与可达性验证：通过
+- B 报告视觉与可达性验证：通过
+
+### 当前下一步
+
+1. 在 `metroflow.public` 执行最新 76 天目标迁移。
+2. 检查 `status=passed`、23 表对账和 8 张日期表对账。
+3. 查询 `pg_database_size('metroflow')` 和 `od_flow` 总大小。
+4. 把真实目标迁移证据写入 B 验证报告。
+5. 更新 B 报告并单独提交到 GitHub `B`。
+
+### 安全边界
+
+- 不把 PostgreSQL 密码、DSN、Wallet 或私钥写入仓库。
+- 不把 `runtime`、SQLite、原始 12.3GB 文件或上传数据提交 GitHub。
+- 不把 A DDL 复制进 B 分支。
+- 未获得真实目标对账结果前，不得把 B 状态写成 `passed`。
+
 最后更新：2026-11-28
 
 本文件是后续对话和接手成员的首选上下文。开始新任务前，应先阅读本文件、`README.md` 和 `PROJECT_HANDOFF.md`，再核对实际文件与数据库。

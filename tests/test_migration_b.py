@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 from postgres.B.file_store import PersistentFileStore
+from postgres.B.make_sample import select_days
 from postgres.B.schema_contract import (
     TABLES,
     convert_table_row,
@@ -61,6 +62,18 @@ class MigrationContractTests(unittest.TestCase):
         self.assertLess(order.index("batch"), order.index("batch_day"))
         self.assertLess(order.index("batch_day"), order.index("od_flow"))
         self.assertLess(order.index("app_user"), order.index("session"))
+
+    def test_date_window_selection(self):
+        days = [f"2017-05-{day:02d}" for day in range(1, 32)]
+        self.assertEqual(select_days(days, day=None, days=3, end_day=None), days[-3:])
+        self.assertEqual(
+            select_days(days, day=None, days=2, end_day="2017-05-10"),
+            ["2017-05-09", "2017-05-10"],
+        )
+        self.assertEqual(
+            select_days(days, day="2017-05-04", days=None, end_day=None),
+            ["2017-05-04"],
+        )
 
     def test_date_and_null_boundary_conversion(self):
         spec = next(

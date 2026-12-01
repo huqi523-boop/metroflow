@@ -159,6 +159,8 @@ A 阶段的 PostgreSQL 23 表模式和报告在独立 `wm` 分支交付，不复
 - `postgres/B/schema_contract.py`：23 表字段映射、日期/时间转换和 PostgreSQL SQL。
 - `postgres/B/file_store.py`：内容寻址文件持久化、SHA-256、原子清单和重启验证。
 - `postgres/B/verify_persistence.py`：独立进程检查文件存在、大小和摘要。
+- `postgres/B/make_sample.py`：生成单日、23 表闭合 SQLite 迁移样本。
+- `postgres/B/run_sample.ps1`：交互式执行小样本 PostgreSQL 迁移。
 - `postgres/B/README.md`：PostgreSQL 迁移、续跑和文件持久化操作说明。
 - `postgres/B/VALIDATION_REPORT.md`：正式快照、持久文件和尚未实测项。
 - `tests/test_migration_b.py`：B 的表映射、迁移顺序、SQL 和持久化测试。
