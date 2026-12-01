@@ -33,6 +33,10 @@ SSL：prefer
 MetroFlow tables: 23/23
 ```
 
+2026-12-01 已在真实 RDS PostgreSQL 中观察到 23 张业务表。DMS 查看系统目录时
+可能另外提示 `information_schema` 权限不足；该提示来自 DMS 元数据功能，不是
+建表脚本错误。
+
 ## DMS 手工执行
 
 如果使用 DMS，请按以下顺序执行：

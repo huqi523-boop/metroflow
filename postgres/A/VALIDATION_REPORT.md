@@ -40,14 +40,24 @@ Database: postgres
 MetroFlow tables: 23/23
 ```
 
-截至本报告生成时，尚未记录包含实际 PostgreSQL 版本、数据库地址类型、
-SSL 模式和成功输出的最终执行证据，因此不把真实 RDS 建库标记为已完成。
+2026-12-01 已在阿里云 RDS PostgreSQL 中观察到 23 张业务表，真实建表通过。
+当前未记录实际 PostgreSQL 小版本、连接地址类型和 SSL 模式，这些信息仍需在
+最终提交前补充。
+
+DMS 在浏览数据库元数据时仍可能提示：
+
+```text
+permission denied for schema information_schema
+```
+
+该错误由 DMS 元数据面板读取系统 Schema 产生，不由 A 的建表脚本产生。项目脚本和
+验证脚本均不依赖 `information_schema`；业务表数量为 23 时，不影响本次建表结果。
 
 ## 3. 后续步骤
 
-1. 执行 `install.bat` 或手工执行 `01_schema.sql`。
-2. 执行 `02_verify_schema.sql`。
-3. 保存脱敏后的实际输出。
-4. 迁移显式 ID 后执行 `03_sync_sequences.sql`。
+1. 保存 RDS 实例版本、地域、地址类型和 SSL 模式的脱敏记录。
+2. A 阶段冻结后，由 B 单独执行数据迁移。
+3. 迁移显式 ID 后执行 `03_sync_sequences.sql`。
+4. 不要为了消除 DMS 元数据警告而修改业务表。
 
 不要在 DMS 中混用已移除的 Oracle DDL。
