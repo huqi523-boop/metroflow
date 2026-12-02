@@ -4,7 +4,7 @@
 
 ## Mu Kaiyuan 的 A、B 整合分支
 
-整合负责人为 **Mu Kaiyuan（mky）**。本分支基于组长的 `main@d58a94e`，合入 `A@eb6ef99` 和 `B@f3812b9`，保留 WM 的高峰、热力图、线路换乘、角色权限及查询优化。目标数据库为阿里云 RDS PostgreSQL。当前网页应用仍通过 SQLite 查询，切换到 RDS 需完成 C 的连接与查询适配。
+整合负责人为 **Mu Kaiyuan（mky）and Wangmeng(WM)**。本分支基于组长的 `main@d58a94e`，合入 `A@eb6ef99` 和 `B@f3812b9`，保留 WM 的高峰、热力图、线路换乘、角色权限及查询优化。目标数据库为阿里云 RDS PostgreSQL。当前网页应用仍通过 SQLite 查询，切换到 RDS 需完成 C 的连接与查询适配。
 
 | 来源或负责人 | 文件 | 用途及本次改动 |
 | --- | --- | --- |
