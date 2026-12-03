@@ -4,21 +4,23 @@
 
 ## Mu Kaiyuan 的 A、B 整合分支
 
-整合负责人为 **Mu Kaiyuan（mky）and Wangmeng(WM)**。本分支基于组长的 `main@d58a94e`，合入 `A@eb6ef99` 和 `B@f3812b9`，保留 WM 的高峰、热力图、线路换乘、角色权限及查询优化。目标数据库为阿里云 RDS PostgreSQL。当前网页应用仍通过 SQLite 查询，切换到 RDS 需完成 C 的连接与查询适配。
+整合负责人为 **Mu Kaiyuan（mky）and Wangmeng(WM)**。本分支基于组长的 `main@d58a94e`，合入 `A@eb6ef99` 和 `B@b2112f4`，保留 WM 的高峰、热力图、线路换乘、角色权限及查询优化。目标数据库为阿里云 RDS PostgreSQL。当前网页应用仍通过 SQLite 查询，切换到 RDS 需完成 C 的连接与查询适配。
 
 | 来源或负责人 | 文件 | 用途及本次改动 |
 | --- | --- | --- |
 | WM 的应用扩展 | `app.py`、`database.py`、`schema.sql`、`static/`、`data/station_lines_2017.csv` | 展示客流、线路、换乘及权限。整合时修正热力图悬停提示，按站对显示已绘制的实际人次。 |
 | A 分支 | [PostgreSQL 建库文件清单](postgres/A/README.md) | 创建和核验 23 张业务表、索引与约束，处理 6 个自增列。组员记录了真实 RDS 建表结果。[A 验证报告](postgres/A/VALIDATION_REPORT.md) |
-| B 分支 | [PostgreSQL 迁移说明](postgres/B/README.md) | 将 SQLite 数据分批写入 PostgreSQL，支持按主键续跑、逐表检查点、文件持久化。组员记录了正式源端预检和 4 个持久文件复验。[B 验证报告](postgres/B/VALIDATION_REPORT.md) |
+| B 分支 | [PostgreSQL 迁移说明](postgres/B/README.md) | 按日期生成快照，将 SQLite 数据分批写入 PostgreSQL，并按已提交的主键保存续跑位置。组员记录了正式迁移及 5 个持久文件的复验结果。[B 验证报告](postgres/B/VALIDATION_REPORT.md) |
 | Mu Kaiyuan 整合 | `postgres/B/schema_contract.py`、`postgres/B/cli.py` | 检查是否漏映射业务表或字段，按批次和日期核对客流、OD 站对与版本引用。 |
 | Mu Kaiyuan 整合 | `postgres/B/file_store.py`、`tests/test_migration_b.py`、`tests/test_migration_reconciliation.py` | 对缺少清单、原件和数据对账差异增加验证，回归测试覆盖整合后的行为。 |
 
-**数据交接。** 正式数据由组员保管。迁移应使用 B 报告记录的 9,437,163,520 字节 SQLite 快照，核对该次 SHA-256，并取得配套原件与报告。若另行选用含 `cleaning_run` 的源库，先补齐该表、版本和文件关联。建议先在隔离的单日样本运行 A/B，再扩大至正式范围；在收到目标端对账报告前，RDS 业务数据迁移仍待验收。
+**12 月 3 日数据交接。** B 报告记录，2017-06-17 至 2017-08-31 共 76 天的客流事实已从 5,924,245,504 字节的窗口快照写入阿里云 RDS PostgreSQL 18.6。23 张表的行数核对通过，8 张日期表共 655 项逐日核对通过。运行所需的版本、数据范围、原件及报告交接见 [A、B 给 C、D 的说明](docs/HANDOFF_A_B_TO_C_D.md)。日历保留 123 天，6 月 27 日和 28 日的客流记录不完整。
 
 在项目根目录运行 `python -B -m unittest discover -s tests -v`、`node --check static/app.js` 和 `node cloudflare/test.mjs` 可复查本地回归。完整的源库无需随分支提交。
 
 **2026-12-02 整合验证。** 35 项 Python 测试、前端语法与 Cloudflare 代理测试通过。在临时本机 PostgreSQL 18.7（psycopg 3.3.9）上执行建库、结构核验与序列脚本，核得 23 表、31 个外键及 22 个二级索引。使用含 23 张非空表的独立 SQLite 样本，首次迁移及同一快照的 `--resume` 重跑均返回 `passed`，3 个持久文件通过复验。在另一独立本机库中，模拟 OD 写入失败，检查点保留前 12 张已提交表；解除测试约束后使用原快照续跑，23 表对账通过。正式快照的阿里云目标端对账及云端恢复仍待联测。
+
+**2026-12-03 合入最新 B 后的验证。** 40 项 Python 测试全部通过。在独立的本机 PostgreSQL 18.7 测试库，取四天样本中的两天，OD 明细、版本 OD 汇总和版本高峰汇总都得到 18 人次。中断写入后使用同一快照续跑，23 表对账通过；再次续跑，OD 明细仍为 6 条。新生成的日期窗口会按窗口内的版本映射重算上述两张汇总表。B 的正式 RDS 报告记录的是合并前的迁移，线上两张汇总表与窗口内明细的一致性仍需单独核对。
 
 ## 项目目录
 
@@ -75,7 +77,7 @@ python app.py init-admin
 
 命令会先询问管理员用户名，再设置至少 10 位密码。
 
-## 当前数据
+## 完整 SQLite 源库数据
 
 - 正式进出站：2017-05-01 至 2017-08-31，3,788,892 行，123 天。
 - 正式 OD：2017-05-01 至 2017-08-31，267,318,222 行，123 天。

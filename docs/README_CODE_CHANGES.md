@@ -1,6 +1,6 @@
 # MetroFlow 代码文件与仓库改动说明
 
-前半部分记录 `mky` 分支早期应用改动及当时的验证。文末记录 Member A、Member B 的 PostgreSQL 交付和 Mu Kaiyuan 本次整合。
+前半部分记录 `mky` 分支早期应用改动及当时的验证。文末记录 Member A、Member B 的 PostgreSQL 交付，以及 Mu Kaiyuan（mky）和 Wangmeng（WM）的整合贡献。
 
 ## 早期应用版本的对比基线
 
@@ -153,7 +153,7 @@ git diff --stat origin/main..origin/mky
 
 ## PostgreSQL A、B 交付与本次整合
 
-2026-12-02，Mu Kaiyuan 在 `mky-ab-integration` 分支上整合了 Member A 的建库交付（来源 `A`，提交 `eb6ef99`）和 Member B 的迁移交付（来源 `B`，提交 `f3812b9`）。两部分使用同一份 23 表 SQLite 应用模式，目标为阿里云 RDS PostgreSQL。
+Mu Kaiyuan（mky）与 Wangmeng（WM）的整合分支为 `mky-ab-integration`。其中保留 WM 的应用查询优化、高峰分析、热力图、线路换乘与角色权限。Mu Kaiyuan 整合了 Member A 的建库交付（`A@eb6ef99`）和 Member B 的迁移工具（初版 `B@f3812b9`），于 2026-12-03 合入 B 的 76 天验收与 C/D 交接（`B@b2112f4`）。两部分共用 23 表模式，目标为阿里云 RDS PostgreSQL。
 
 | 原交付 | 文件 | 用途 |
 | --- | --- | --- |
@@ -164,7 +164,10 @@ git diff --stat origin/main..origin/mky
 | Member B | `postgres/B/cli.py` | 建立或复用一致性快照、转移 23 表、续跑、校准序列、对账并输出 JSON |
 | Member B | `postgres/B/schema_contract.py` | 定义表和字段映射、转换日期及时间、生成 PostgreSQL 插入及冲突更新语句 |
 | Member B | `postgres/B/file_store.py`、`verify_persistence.py` | 按摘要存储文件、原子更新清单、在独立进程中复核文件大小和摘要 |
-| Member B | `postgres/B/README.md`、`VALIDATION_REPORT.md`、`.env.example`、`requirements.txt` | 执行方法、历史源端快照与本地验证记录、环境变量及驱动依赖 |
+| Member B | `postgres/B/make_sample.py` | 提取单日或多日窗口，生成 SQLite 快照及大小、摘要和完整性检查记录 |
+| Member B | `postgres/B/run_sample.ps1`、`run_latest76.ps1`、`resume_latest76.ps1` | 迁移独立单日样本、重置后首传 76 天窗口、从已提交的主键续跑 |
+| Member B | `docs/HANDOFF_A_B_TO_C_D.md` | 向 C、D 交接数据库结构、实际日期范围、文件清单和运行边界 |
+| Member B | `postgres/B/README.md`、`VALIDATION_REPORT.md`、`.env.example`、`requirements.txt` | 执行方法、正式 RDS 迁移与持久文件验证记录、环境变量及驱动依赖 |
 | 测试 | `tests/test_postgres_schema_contract.py`、`tests/test_migration_b.py` | 分别检查 A 的建库契约，以及 B 的映射、迁移顺序、数据核对和文件验证 |
 
 **Mu Kaiyuan 本次整合的改动**
@@ -173,4 +176,8 @@ git diff --stat origin/main..origin/mky
 - 在 B 的逐表、逐日对账基础上，增加按批次、日期和高峰时段的分组，核对版本日期映射及来源摘要。SQLite 和 PostgreSQL 分别核算每批、每日、每个有向站对的 OD 明细与日汇总，报告保留异常分区。
 - 文件阶段核对每个批次对应的原件以及持久清单。标识原件的文件名和实际内容均须匹配批次 SHA-256。缺失或损坏会阻断完整迁移。仅核对数据库或跳过序列同步时，报告标记 `partial_validation`。
 
-**验证记录的适用范围**　A 的报告记录了 2026-12-01 在真实 RDS 看到全部 23 张业务表。B 的报告记录了 9,437,163,520 字节的正式 SQLite 快照完成源端 dry-run，4 个持久文件在新进程中通过检查。正式 PostgreSQL 数据验收应查看本次迁移生成的目标端对账报告。[A 验证记录](../postgres/A/VALIDATION_REPORT.md) · [B 源端验证记录](../postgres/B/VALIDATION_REPORT.md) · [B 迁移和验收步骤](../postgres/B/README.md)
+- 当前窗口生成器按选定日期重建 `release_od_pair` 和 `release_peak_flow`。使用历史正式库的版本级榜单前，先按其 `release_day` 映射和窗口内日汇总复核。
+
+**验证记录**　Member A 记录了 2026-12-01 在 RDS 看到 23 张业务表。Member B 于 2026-12-03 报告将 2017-06-17 至 2017-08-31 的 76 天客流迁入 RDS PostgreSQL 18.6（`metroflow.public`），23 表计数、8 张日期表共 655 项逐日对账通过，5 个持久文件通过 SHA-256 核验。日历维表含 123 天，事实与发布日期覆盖 76 天，涉及 2 个批次、1 个发布版本。6 月 27、28 日存在已知缺数。仓库里的正式验证摘要记录当时工具的 `passed`。整合版新增的逐站对检查和窗口版本汇总需单独核对。[A 建库记录](../postgres/A/VALIDATION_REPORT.md) · [B 正式迁移记录](../postgres/B/VALIDATION_REPORT.md) · [B 迁移指南](../postgres/B/README.md)
+
+**整合版的本机样本验证**　PostgreSQL 18.7 上，从含 4 天客流的测试库提取中间 2 天，窗口内 OD 明细、版本 OD 和高峰汇总均为 18 人次。在 OD 表第 4 行模拟写入失败，使用原快照、目标和报告目录恢复后，23 表核对及 3 个持久文件验证通过。同样参数再次执行也通过了核对。

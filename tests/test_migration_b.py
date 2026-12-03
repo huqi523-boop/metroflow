@@ -1,18 +1,24 @@
 from __future__ import annotations
 
+import io
 import re
 import sqlite3
+import sys
 import tempfile
 import unittest
-from contextlib import closing
+from contextlib import closing, redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
 from postgres.B.file_store import PersistentFileStore
+from postgres.B.make_sample import main as make_sample
+from postgres.B.make_sample import select_days
 from postgres.B.schema_contract import (
     TABLES,
     convert_table_row,
     insert_sql,
     parse_timestamp,
+    source_select,
     upsert_sql,
     validate_source_columns,
 )
@@ -116,6 +122,95 @@ class MigrationContractTests(unittest.TestCase):
         self.assertEqual(status["checked_files"], 0)
         self.assertIn({"type": "missing_manifest"}, status["errors"])
 
+    def test_parent_before_child_order(self):
+        order = [spec.target for spec in TABLES]
+        self.assertLess(order.index("station"), order.index("edge"))
+        self.assertLess(order.index("station"), order.index("station_flow"))
+        self.assertLess(order.index("batch"), order.index("batch_day"))
+        self.assertLess(order.index("batch_day"), order.index("od_flow"))
+        self.assertLess(order.index("app_user"), order.index("session"))
+
+    def test_date_window_selection(self):
+        days = [f"2017-05-{day:02d}" for day in range(1, 32)]
+        self.assertEqual(select_days(days, day=None, days=3, end_day=None), days[-3:])
+        self.assertEqual(
+            select_days(days, day=None, days=2, end_day="2017-05-10"),
+            ["2017-05-09", "2017-05-10"],
+        )
+        self.assertEqual(
+            select_days(days, day="2017-05-04", days=None, end_day=None),
+            ["2017-05-04"],
+        )
+
+    def test_window_rebuilds_release_totals_from_selected_mapping(self):
+        with tempfile.TemporaryDirectory() as temp:
+            source = Path(temp) / "source.sqlite3"
+            output = Path(temp) / "window.sqlite3"
+            with closing(sqlite3.connect(source)) as db:
+                db.executescript(SQLITE_SCHEMA)
+                db.executescript("""
+                    INSERT INTO station VALUES (1,'a',0,0),(2,'b',1,1);
+                    INSERT INTO calendar VALUES ('2017-05-01',1),('2017-05-02',1);
+                    INSERT INTO batch(id,kind,filename,source,sha256,demo,status,rows,errors,issues)
+                    VALUES (1,'od','a','source','a',0,'ready',2,0,'[]'),
+                           (2,'od','b','source','b',0,'ready',2,0,'[]');
+                    INSERT INTO batch_day VALUES
+                        (1,'2017-05-01',1),(1,'2017-05-02',1),(2,'2017-05-02',2);
+                    INSERT INTO od_flow VALUES (1,'2017-05-01',420,1,2,3),
+                        (1,'2017-05-02',420,1,2,5),(2,'2017-05-02',1020,1,2,9),
+                        (2,'2017-05-02',0,2,1,0);
+                    INSERT INTO od_daily SELECT batch,day,origin,destination,trips FROM od_flow;
+                    INSERT INTO peak_daily VALUES (1,'2017-05-01','morning',1,2,3),
+                        (1,'2017-05-02','morning',1,2,5),(2,'2017-05-02','evening',1,2,9);
+                    INSERT INTO release(id,label,demo) VALUES (1,'v1',0),(2,'v2',0),(3,'v3',0);
+                    INSERT INTO release_day VALUES
+                        (1,'od','2017-05-01',1),(1,'od','2017-05-02',1),
+                        (2,'od','2017-05-01',1),(2,'od','2017-05-02',2),
+                        (3,'od','2017-05-01',1);
+                    INSERT INTO release_od_pair VALUES (1,1,2,8),(2,1,2,12),(3,1,2,3);
+                    INSERT INTO release_peak_flow VALUES (1,'morning',1,2,8),(2,'morning',1,2,3),
+                        (2,'evening',1,2,9),(3,'morning',1,2,3);
+                """)
+            args = ["make_sample", "--source", str(source), "--output", str(output), "--days", "1"]
+            with patch.object(sys, "argv", args), redirect_stdout(io.StringIO()):
+                self.assertEqual(make_sample(), 0)
+            with closing(sqlite3.connect(output)) as db:
+                validate_source_columns(db)
+                self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
+                self.assertEqual(db.execute("SELECT * FROM release_od_pair ORDER BY release_id").fetchall(), [
+                    (1,1,2,5), (2,1,2,9),
+                ])
+                self.assertEqual(db.execute("SELECT * FROM release_peak_flow ORDER BY release_id").fetchall(), [
+                    (1,"morning",1,2,5), (2,"evening",1,2,9),
+                ])
+
+    def test_force_rejects_source_aliases_before_writing(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "source.sqlite3"
+            source.write_bytes(b"original snapshot")
+            alias = root / "alias.sqlite3"
+            alias.hardlink_to(source)
+            sample = root / "sample.sqlite3"
+            sample.with_suffix(".json").hardlink_to(source)
+            outputs = [source, alias, sample]
+            link = root / "symlink.sqlite3"
+            try:
+                link.symlink_to(source)
+            except OSError:
+                pass  # Some Windows accounts cannot create symbolic links.
+            else:
+                outputs.append(link)
+            for output in outputs:
+                with self.subTest(output=output):
+                    args = ["make_sample", "--source", str(source), "--output", str(output),
+                            "--days", "1", "--force"]
+                    with patch.object(sys, "argv", args), self.assertRaisesRegex(SystemExit, "distinct files"):
+                        make_sample()
+                    self.assertEqual(source.read_bytes(), b"original snapshot")
+            self.assertTrue(alias.samefile(source))
+            self.assertFalse(sample.exists())
+
     def test_date_and_null_boundary_conversion(self):
         spec = next(
             item for item in TABLES if item.target == "import_scope"
@@ -136,6 +231,17 @@ class MigrationContractTests(unittest.TestCase):
         self.assertIn('INTO "session"', upsert_sql(session))
         self.assertIn("%s", insert_sql(batch))
         self.assertNotIn(":1", insert_sql(batch))
+
+    def test_source_resume_query_uses_primary_key_cursor(self):
+        od_flow = next(
+            item for item in TABLES if item.target == "od_flow"
+        )
+        query = source_select(
+            od_flow, (2, "2017-06-25", 610, 2041, 2022)
+        )
+        self.assertIn("WHERE", query)
+        self.assertIn("ORDER BY", query)
+        self.assertEqual(query.count("?"), 5)
 
     def test_persistent_store_survives_recreation(self):
         with tempfile.TemporaryDirectory() as temp:

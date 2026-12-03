@@ -370,9 +370,19 @@ def target_table(spec: TableSpec) -> str:
     return q(spec.target)
 
 
-def source_select(spec: TableSpec) -> str:
+def source_select(
+    spec: TableSpec, after_key: tuple[Any, ...] | None = None
+) -> str:
     columns = ", ".join(source_q(name) for name in spec.source_column_names)
-    return f"SELECT {columns} FROM {source_q(spec.source)}"
+    key_columns = ", ".join(source_q(name) for name in spec.keys)
+    where = ""
+    if after_key is not None:
+        placeholders = ", ".join("?" for _ in after_key)
+        where = f" WHERE ({key_columns}) > ({placeholders})"
+    return (
+        f"SELECT {columns} FROM {source_q(spec.source)}"
+        f"{where} ORDER BY {key_columns}"
+    )
 
 
 def insert_sql(spec: TableSpec) -> str:
