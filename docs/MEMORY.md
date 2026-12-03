@@ -1,6 +1,6 @@
 # MetroFlow 项目记忆
 
-## 0. 2026-12-02 当前权威状态
+## 0. 2026-12-03 当前权威状态
 
 本节优先于下方 2026-11-28 的历史应用记录。后续对话先核对本节，再读取实际文件。
 
@@ -46,6 +46,7 @@
 
 ### 最新 76 天窗口
 
+- B 的正式目标已确定为最新 76 天，不要求剩余 47 天
 - 日期范围：`2017-06-17` 至 `2017-08-31`
 - 快照路径：`D:\projects\5003\runtime\samples\metroflow-sample-latest76-2017-06-17-to-2017-08-31.sqlite3`
 - 快照大小：5,924,245,504 字节
@@ -61,9 +62,16 @@
 - `peak_daily`：10,737,201 行
 - `batch_day`：152 行
 - `release_day`：152 行
-- 最新 76 天 PostgreSQL 目标迁移尚未看到最终 `status=passed`
+- PostgreSQL 目标迁移最终状态：`passed`
+- 23/23 表计数对账通过
+- 655/655 个逐日对账项通过
+- 数据库 `metroflow.public`，PostgreSQL 18.6
+- `od_flow` 最终 167,655,691 行
+- 最后主键：`(2, 2017-08-31, 1370, 2057, 2020)`
+- 最终报告：`D:\projects\5003\runtime\exports\migration-latest76-target\migration-20261202T183916Z.json`
 - 迁移入口：`postgres/B/run_latest76.ps1`
 - 该脚本要求输入 `RESET`，会先清空 23 表再导入
+- 续跑入口：`postgres/B/resume_latest76.ps1`
 
 ### 正式数据与容量
 
@@ -83,11 +91,11 @@
 
 - 持久根目录：`D:\projects\5003\runtime\durable`
 - Manifest：`D:\projects\5003\runtime\durable\manifests\files.json`
-- 持久对象：4
+- 持久对象：5
 - 源文件：2
-- 报告：2
-- 总大小：12,319,975,747 字节
-- 重启后 SHA-256 验证：`status=ok`，`checked_files=4`，`errors=[]`
+- 报告：3
+- 总大小：12,320,243,735 字节
+- 重启后 SHA-256 验证：`status=ok`，`checked_files=5`，`errors=[]`
 
 ### 当前 B 能力
 
@@ -103,20 +111,21 @@
 
 ### 当前验证
 
-- B PostgreSQL 契约测试：6/6 通过
-- 完整项目回归：20/20 通过
+- B PostgreSQL 契约测试：7/7 通过
+- 完整项目回归：21/21 通过
 - 最新 76 天 dry-run：通过
+- 最新 76 天真实 PostgreSQL 迁移：通过
 - 完整文件 SHA-256 验证：通过
 - A 报告视觉与可达性验证：通过
 - B 报告视觉与可达性验证：通过
 
 ### 当前下一步
 
-1. 在 `metroflow.public` 执行最新 76 天目标迁移。
-2. 检查 `status=passed`、23 表对账和 8 张日期表对账。
-3. 查询 `pg_database_size('metroflow')` 和 `od_flow` 总大小。
-4. 把真实目标迁移证据写入 B 验证报告。
-5. 更新 B 报告并单独提交到 GitHub `B`。
+1. 更新 B 最终 DOCX/PDF 报告，移除“目标写入待凭据”的旧状态。
+2. 重新运行并记录最终测试和可达性检查。
+3. 提交本地 B 代码与验证更新。
+4. 将 B 分支单独推送到 GitHub。
+5. 向 C/D 交接 `metroflow.public` 的 76 天数据范围和最终迁移报告。
 
 ### 安全边界
 

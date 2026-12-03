@@ -7,12 +7,16 @@ $snapshot = "D:\projects\5003\runtime\samples\metroflow-sample-latest76-2017-06-
 $stateDir = "D:\projects\5003\runtime\formal"
 $persistRoot = "D:\projects\5003\runtime\durable"
 $reportDir = "D:\projects\5003\runtime\exports\migration-latest76-target"
+$checkpoint = Join-Path $reportDir "migration-checkpoint.json"
 
 if (-not (Test-Path -LiteralPath $python -PathType Leaf)) {
     throw "Python environment not found: $python"
 }
 if (-not (Test-Path -LiteralPath $snapshot -PathType Leaf)) {
     throw "Latest-76-day snapshot not found: $snapshot"
+}
+if (Test-Path -LiteralPath $checkpoint -PathType Leaf) {
+    throw "Existing migration checkpoint found. Use resume_latest76.ps1 instead."
 }
 
 Write-Host "This run will clear all 23 current PostgreSQL tables before importing."

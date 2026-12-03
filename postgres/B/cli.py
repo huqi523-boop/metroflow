@@ -90,6 +90,10 @@ def postgres_connect_options() -> dict[str, Any]:
         "user": os.environ["PGUSER"],
         "sslmode": os.environ.get("PGSSLMODE", "prefer"),
         "connect_timeout": 15,
+        "keepalives": 1,
+        "keepalives_idle": 30,
+        "keepalives_interval": 10,
+        "keepalives_count": 5,
         "application_name": "metroflow_b_migration",
     }
     if os.environ.get("PGPASSWORD"):
@@ -310,6 +314,8 @@ def migrate_table(
     spec,
     batch_size: int,
     resume: bool,
+    progress: dict[str, Any],
+    checkpoint_callback,
 ) -> dict[str, Any]:
     source_count = int(
         source_db.execute(
@@ -317,8 +323,17 @@ def migrate_table(
         ).fetchone()[0]
     )
     statement = upsert_sql(spec) if resume else insert_sql(spec)
-    processed = 0
-    reader = source_db.execute(source_select(spec))
+    processed = (
+        int(progress.get("processed_rows", 0)) if resume else 0
+    )
+    after_key = (
+        tuple(progress["last_key"])
+        if resume and progress.get("last_key")
+        else None
+    )
+    reader = source_db.execute(
+        source_select(spec, after_key), after_key or ()
+    )
     with target_connection.cursor() as cursor:
         while True:
             rows = reader.fetchmany(batch_size)
@@ -331,11 +346,25 @@ def migrate_table(
                 for row in rows
             ]
             cursor.executemany(statement, converted)
+            target_connection.commit()
             processed += len(converted)
+            last_row = rows[-1]
+            last_record = dict(
+                zip(spec.source_column_names, last_row)
+            )
+            progress.update(
+                {
+                    "processed_rows": processed,
+                    "last_key": [
+                        last_record[name] for name in spec.keys
+                    ],
+                    "committed_at": utc_now(),
+                }
+            )
+            checkpoint_callback()
             print(f"{spec.target}: {processed}/{source_count}", file=sys.stderr)
         cursor.execute(f"SELECT COUNT(*) FROM {target_table(spec)}")
         target_count = int(cursor.fetchone()[0])
-    target_connection.commit()
     return {
         "table": spec.target,
         "source_rows": source_count,
@@ -427,6 +456,17 @@ def write_checkpoint(report_dir: Path, report: dict[str, Any]) -> Path:
     return path
 
 
+def load_checkpoint(report_dir: Path) -> dict[str, Any]:
+    path = report_dir / "migration-checkpoint.json"
+    if not path.is_file():
+        return {}
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
 def main() -> int:
     args = parse_args()
     if not args.state_dir:
@@ -439,6 +479,12 @@ def main() -> int:
     if args.batch_size < 1:
         raise SystemExit("--batch-size must be positive")
 
+    previous = (
+        load_checkpoint(report_dir)
+        if args.resume and not args.reset_target
+        else {}
+    )
+    completed_tables = list(previous.get("completed_tables", []))
     report: dict[str, Any] = {
         "status": "running",
         "started_at": utc_now(),
@@ -447,7 +493,9 @@ def main() -> int:
         "session_policy": (
             "included" if args.include_sessions else "skipped_active_sessions"
         ),
-        "completed_tables": [],
+        "completed_tables": completed_tables,
+        "resumed_from_checkpoint": bool(previous),
+        "table_progress": previous.get("table_progress", {}),
     }
     source = None
     try:
@@ -540,16 +588,35 @@ def main() -> int:
                         "passed": int(existing[spec.target]) == 0,
                         "policy": "skipped_active_sessions",
                     }
+                elif (
+                    args.resume
+                    and spec.target in completed_tables
+                    and int(existing[spec.target]) == counts[spec.target]
+                ):
+                    result = {
+                        "table": spec.target,
+                        "source_rows": counts[spec.target],
+                        "migrated_rows": 0,
+                        "target_rows": int(existing[spec.target]),
+                        "passed": True,
+                        "policy": "resume_completed_table",
+                    }
                 else:
+                    progress = report["table_progress"].setdefault(
+                        spec.target, {}
+                    )
                     result = migrate_table(
                         source,
                         connection,
                         spec,
                         args.batch_size,
                         args.resume,
+                        progress,
+                        lambda: write_checkpoint(report_dir, report),
                     )
                 table_results.append(result)
-                report["completed_tables"].append(spec.target)
+                if spec.target not in report["completed_tables"]:
+                    report["completed_tables"].append(spec.target)
                 report["table_reconciliation"] = table_results
                 write_checkpoint(report_dir, report)
 

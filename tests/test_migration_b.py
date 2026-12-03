@@ -11,6 +11,7 @@ from postgres.B.schema_contract import (
     TABLES,
     convert_table_row,
     insert_sql,
+    source_select,
     upsert_sql,
     validate_source_columns,
 )
@@ -95,6 +96,17 @@ class MigrationContractTests(unittest.TestCase):
         self.assertIn('INTO "session"', upsert_sql(session))
         self.assertIn("%s", insert_sql(batch))
         self.assertNotIn(":1", insert_sql(batch))
+
+    def test_source_resume_query_uses_primary_key_cursor(self):
+        od_flow = next(
+            item for item in TABLES if item.target == "od_flow"
+        )
+        query = source_select(
+            od_flow, (2, "2017-06-25", 610, 2041, 2022)
+        )
+        self.assertIn("WHERE", query)
+        self.assertIn("ORDER BY", query)
+        self.assertEqual(query.count("?"), 5)
 
     def test_persistent_store_survives_recreation(self):
         with tempfile.TemporaryDirectory() as temp:

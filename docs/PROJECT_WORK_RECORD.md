@@ -158,9 +158,9 @@ from a consistent SQLite snapshot to PostgreSQL.
 | Formal snapshot | 9,437,163,520-byte snapshot passed quick check |
 | Formal persistence | Two source files and two reports persisted; restart verification checked all four |
 
-The current formal snapshot dry-run validated all 23 source tables and 8 date
-aggregations across 123 days. The source has no active sessions and no application
-administrator rows. A complete live PostgreSQL import has not yet been claimed.
+B now has a formally agreed scope of the latest 76 days. The corresponding closed
+snapshot migrated all 23 tables into PostgreSQL 18.6 and passed both table and
+655-case daily reconciliation.
 
 A 7.4 MB one-day sample for 2017-05-04 passed SQLite quick and foreign-key checks,
 retained all 23 tables, and validated through the same B dry-run contract.
@@ -169,13 +169,14 @@ retained all 23 tables, and validated through the same B dry-run contract.
 
 | Check | Result |
 | --- | --- |
-| Python integration and PostgreSQL B migration tests | 19 passed |
+| Python integration and PostgreSQL B migration tests | 21 passed |
 | JavaScript syntax | Passed |
 | Cloudflare proxy test | Passed |
 | B source contract | 23 of 23 tables and all required columns matched |
-| B daily coverage | 8 date tables, 123 days per table |
+| B daily coverage | 8 date tables; 76 business days plus full 123-day calendar |
 | B source snapshot | 9,437,163,520-byte formal snapshot passed quick check |
-| B persistent restart check | 4 of 4 formal objects present and hash-matched |
+| B persistent restart check | 5 of 5 formal objects present and hash-matched |
+| Live PostgreSQL migration | 23 of 23 tables passed; 655 of 655 daily checks passed |
 
 ## 11 Current boundaries
 
@@ -185,7 +186,7 @@ The record distinguishes implemented repository work from local runtime state an
 | --- | --- |
 | Post-main application features | Implemented in source and covered by the current test suite |
 | PostgreSQL A schema | Delivered separately on `wm`; 23 RDS tables observed |
-| B data migration | Implementation and formal source dry-run complete; live row import pending PostgreSQL credentials |
+| B data migration | Latest-76-day scope fully migrated and reconciled in PostgreSQL |
 | C PostgreSQL runtime adapter | Not completed |
 | D cloud deployment | Not completed |
 | E stable Cloudflare cutover | Not completed |

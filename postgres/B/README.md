@@ -5,13 +5,28 @@ PostgreSQL 23 表模式，并持久保存上传原件、报告和可追溯清单
 
 ## 数据范围
 
-- 源端：23 表 SQLite 数据库或一致性快照
+- B 正式目标：最新 76 天，`2017-06-17` 至 `2017-08-31`
+- 源端：23 表 SQLite 一致性快照
 - 目标端：阿里云 RDS PostgreSQL
 - 迁移映射：23 张表
 - 迁移顺序：父表先于子表
 - 逐日对账：8 张日期表
 - 自增序列同步：6 个 identity 列
 - 默认跳过活跃 `session`，避免把旧登录状态带入新数据库
+
+真实迁移状态：
+
+```text
+status = passed
+23 表计数对账通过
+8 张日期表逐日对账通过
+```
+
+最终报告：
+
+```text
+D:\projects\5003\runtime\exports\migration-latest76-target\migration-20261202T183916Z.json
+```
 
 逐日对账表：
 
@@ -34,9 +49,10 @@ release_day
 | `schema_contract.py` | 23 表列映射、类型转换和 PostgreSQL SQL |
 | `file_store.py` | 内容寻址文件持久化、SHA-256 和 manifest |
 | `verify_persistence.py` | 重启后验证文件存在、大小和摘要 |
-| `make_sample.py` | 生成单日、23 表闭合 SQLite 小样本 |
+| `make_sample.py` | 生成单日或日期窗口的 23 表闭合 SQLite 样本 |
 | `run_sample.ps1` | 交互式连接 RDS 并迁移小样本 |
 | `run_latest76.ps1` | 清空目标后迁移最新 76 天窗口 |
+| `resume_latest76.ps1` | 跳过已完成表并从主键检查点续跑 |
 | `.env.example` | PostgreSQL 和持久目录变量模板 |
 | `requirements.txt` | `psycopg` 驱动 |
 
@@ -98,6 +114,11 @@ powershell -ExecutionPolicy Bypass -File postgres\B\run_latest76.ps1
 ```
 
 `run_latest76.ps1` 要求手工输入 `RESET`，随后清空 23 张表并写入窗口快照。
+迁移中断后不要再次执行首传脚本，应运行：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File postgres\B\resume_latest76.ps1
+```
 
 ## 2. 配置 PostgreSQL
 
