@@ -9,7 +9,7 @@ export default {
       target.search = source.search;
       if (!["GET", "HEAD"].includes(request.method) && request.headers.has("Origin") &&
           request.headers.get("Origin") !== source.origin) {
-        return Response.json({error: "请求来源校验失败"}, {status: 403});
+        return Response.json({error: "Request origin verification failed"}, {status: 403});
       }
       const headers = new Headers(request.headers);
       headers.delete("Host");
@@ -28,9 +28,9 @@ export default {
     } catch (error) {
       console.error(JSON.stringify({event: "origin_unavailable", message: error.message}));
       if (new URL(request.url).pathname.startsWith("/api/")) {
-        return Response.json({error: "演示服务暂时离线，请联系项目负责人启动服务。"}, {status: 503});
+        return Response.json({error: "MetroFlow is temporarily offline. Contact the project team to restart the service."}, {status: 503});
       }
-      return new Response("演示服务暂时离线，请联系项目负责人启动服务。", {
+      return new Response("MetroFlow is temporarily offline. Contact the project team to restart the service.", {
         status: 503, headers: {"Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store"},
       });
     }

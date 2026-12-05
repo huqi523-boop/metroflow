@@ -53,6 +53,8 @@ input[type=file]{max-width:100%}
 .advanced{flex-basis:100%;font-size:12px;color:var(--muted)}
 .advanced-fields,.form-row{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin-top:10px}
 .advanced-fields .field{max-width:250px}
+.time-window{display:flex;flex:0 0 100%;gap:12px;align-items:end;flex-wrap:wrap}
+.time-window .field{max-width:250px}
 .check{display:flex;gap:7px;align-items:center;line-height:1.45;min-height:38px}
 #content{margin-top:16px}
 .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:14px}
@@ -76,6 +78,22 @@ h3{margin:13px 0 6px;font-size:14px}
 .legend span{display:flex;align-items:center;gap:6px}
 .legend i{width:9px;height:9px;border-radius:3px;background:var(--accent)}
 .legend i.mint{background:var(--mint)}
+.heatmap-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:2px 0 12px}
+.heatmap-toolbar button{border:1px solid #ded8ee;border-radius:8px;background:#fff;color:var(--muted);padding:7px 12px;font-weight:650}
+.heatmap-toolbar button.active{background:var(--accent);border-color:var(--accent);color:#fff}
+.heatmap-status{font-size:11px;color:var(--muted);margin-left:auto}
+.heatmap-frame{position:relative;max-width:980px;margin:0 auto}
+.heatmap-frame canvas{display:block;width:100%;height:auto;background:#fff;border:1px solid #eeeaf6;border-radius:10px;cursor:crosshair}
+.heatmap-tooltip{position:absolute;z-index:3;pointer-events:none;min-width:190px;max-width:220px;padding:8px 10px;border:1px solid #ddd4f4;border-radius:8px;background:#fff;box-shadow:0 8px 22px #2e1c5b1c;font-size:11px;line-height:1.5}
+.heatmap-tooltip strong,.heatmap-tooltip span{display:block}
+.heatmap-tooltip strong{color:var(--ink)}
+.heatmap-tooltip span{color:var(--accent);font-weight:700;margin-top:3px}
+.line-pills{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 12px}
+.divider{border:0;border-top:1px solid var(--line);margin:16px 0}
+.route-form{margin-bottom:12px}
+.route-form .field{min-width:150px}
+.route-summary{margin:6px 0 10px;font-weight:700;color:var(--accent)}
+.line-swatch{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
 .bar-row{margin-top:13px}
 .bar-row header{display:flex;justify-content:space-between;align-items:baseline;gap:7px;font-size:12px}
 .bar-row header strong{font-weight:600}

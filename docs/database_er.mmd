@@ -3,26 +3,52 @@ erDiagram
     station ||--o{ edge : "a"
     station ||--o{ edge : "b"
     station ||--o{ alias : "station_id"
+    station ||--o{ station_line : "station_id"
+    metro_line ||--o{ station_line : "line_id"
+    app_user ||--o{ session : "user_id"
     batch ||--o{ batch_day : "batch"
     calendar ||--o{ batch_day : "day"
     batch ||--o| import_scope : "batch"
     batch ||--o| import_audit : "batch"
     batch_day ||--o{ station_flow : "batch, day"
     station ||--o{ station_flow : "station_id"
+    batch_day ||--o{ station_daily : "batch, day"
+    station ||--o{ station_daily : "station_id"
     batch_day ||--o{ od_flow : "batch, day"
     station ||--o{ od_flow : "origin"
     station ||--o{ od_flow : "destination"
     batch_day ||--o{ od_daily : "batch, day"
     station ||--o{ od_daily : "origin"
     station ||--o{ od_daily : "destination"
+    batch_day ||--o{ peak_daily : "batch, day"
+    station ||--o{ peak_daily : "origin"
+    station ||--o{ peak_daily : "destination"
     release ||--o{ release_day : "release_id"
     batch_day ||--o{ release_day : "batch, day"
+    release ||--o{ release_od_pair : "release_id"
+    station ||--o{ release_od_pair : "origin"
+    station ||--o{ release_od_pair : "destination"
+    release ||--o{ release_peak_flow : "release_id"
+    station ||--o{ release_peak_flow : "origin"
+    station ||--o{ release_peak_flow : "destination"
     %% 车站
     station {
         int id PK
         string name
         float lon
         float lat
+    }
+    %% 历史线路
+    metro_line {
+        int id PK
+        string name
+        string color
+    }
+    %% 车站所属线路
+    station_line {
+        int station_id PK,FK
+        int line_id PK,FK
+        int station_order UK
     }
     %% 无向邻接连接
     edge {
@@ -82,6 +108,14 @@ erDiagram
         int entries
         int exits
     }
+    %% 车站日客流聚合
+    station_daily {
+        int batch PK,FK
+        string day PK,FK
+        int station_id PK,FK
+        int entries
+        int exits
+    }
     %% 10分钟有向OD客流
     od_flow {
         int batch PK,FK
@@ -95,6 +129,15 @@ erDiagram
     od_daily {
         int batch PK,FK
         string day PK,FK
+        int origin PK,FK
+        int destination PK,FK
+        int trips
+    }
+    %% 日粒度早晚高峰OD聚合
+    peak_daily {
+        int batch PK,FK
+        string day PK,FK
+        string period PK
         int origin PK,FK
         int destination PK,FK
         int trips
@@ -113,14 +156,39 @@ erDiagram
         string day PK,FK
         int batch FK
     }
+    %% 发布版本站对OD聚合
+    release_od_pair {
+        int release_id PK,FK
+        int origin PK,FK
+        int destination PK,FK
+        int trips
+    }
+    %% 发布版本早晚高峰有向OD聚合
+    release_peak_flow {
+        int release_id PK,FK
+        string period PK
+        int origin PK,FK
+        int destination PK,FK
+        int trips
+    }
     %% 管理员配置
     settings {
         string key PK
         string value
     }
+    %% 用户与角色
+    app_user {
+        int id PK
+        string username UK
+        string password
+        string role
+        int active
+        string created
+    }
     %% 登录会话
     session {
         string token PK
+        int user_id FK
         int expires
     }
     %% 线网维护记录

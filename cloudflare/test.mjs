@@ -28,9 +28,10 @@ const blocked = await worker.fetch(new Request("https://metroflow.test/api/login
   method: "POST", headers: {Origin: "https://other.test"}, body: "{}",
 }), env);
 assert.equal(blocked.status, 403);
+assert.equal((await blocked.json()).error, "Request origin verification failed");
 assert.equal(requests.length, 2);
 globalThis.fetch = async () => { throw new Error("Tunnel offline"); };
 const offline = await worker.fetch(new Request("https://metroflow.test/api/catalog"), env);
 assert.equal(offline.status, 503);
-assert.match((await offline.json()).error, /离线/);
+assert.match((await offline.json()).error, /offline/);
 console.log("PASS static hosting, API forwarding, cookies, origin validation, and offline response.");

@@ -1,7 +1,7 @@
 {
   "url": "https://metroflow-shanghai.huqi523.workers.dev",
   "version_id": "de1d7b22-2406-4406-a988-b833adca2061",
-  "hosting": "Cloudflare Workers static assets + Cloudflare Tunnel to local Python/SQLite",
+  "hosting": "Cloudflare Workers static assets + Cloudflare Tunnel to the Python origin",
   "checked_on": "2026-11-23",
   "checks": {
     "home": 200,
